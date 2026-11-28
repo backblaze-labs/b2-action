@@ -21,7 +21,7 @@ This folder contains:
 
 Every `example-*.yml` is two things at once: a copy-paste-runnable snippet you can drop into your own repo (with secrets swapped in), and a live integration test that runs against this project's Backblaze test bucket. There is no separate `integration.yml`; these workflows *are* the integration suite.
 
-All but one run on `pull_request` as well as `push` and `workflow_dispatch`. `example-ml-cache-sync.yml` is `push` + `workflow_dispatch` only, enforced by `__tests__/workflow-policy.test.ts`, because it runs `uses: ./` with B2 secrets and a pull request can modify that action code.
+They run on `push` to `main` and on `workflow_dispatch` (`example-scheduled-backup.yml` also on a daily cron), not on `pull_request`, enforced by `__tests__/workflow-policy.test.ts`: they run `uses: ./` with B2 secrets and a pull request can modify that action code. Pull requests are covered by the Vitest suite. The one exception is `example-share-build-artifact.yml`, which exists to post a presigned link as a comment on a pull request, so it keeps the `pull_request` trigger and is gated on non-fork, non-Dependabot runs.
 
 | Workflow | Demonstrates | Verb(s) |
 | --- | --- | --- |
@@ -37,9 +37,9 @@ All but one run on `pull_request` as well as `push` and `workflow_dispatch`. `ex
 | [example-sse-encryption.yml](./example-sse-encryption.yml) | Round-trip with SSE-B2 and SSE-C | `upload`, `download`, `sse` |
 | [example-head.yml](./example-head.yml) | Probe remote object metadata (size, sha1, contentType, fileInfo) without a body transfer | `head` |
 | [example-purge.yml](./example-purge.yml) | Permanent wipe of every file version under a prefix, including hide markers and history | `purge` |
-| [example-ml-cache-sync.yml](./example-ml-cache-sync.yml) | Round-trip an ML cache with explicit `direction` on both legs, then diff the restored tree (push / dispatch only) | `sync`, `purge` |
+| [example-ml-cache-sync.yml](./example-ml-cache-sync.yml) | Round-trip an ML cache with explicit `direction` on both legs, then diff the restored tree | `sync`, `purge` |
 
-All are gated on `github.event.pull_request.head.repo.fork == false` so forks (which can't access repo secrets) skip silently. Maintainers can also dispatch each one manually from the Actions UI via `workflow_dispatch`.
+Maintainers can dispatch each one manually from the Actions UI via `workflow_dispatch`.
 
 ## How to use an example in your own repo
 

@@ -90,7 +90,7 @@ That writes a small YAML file under `.changes/unreleased/`; commit it with your 
 
 - Unit tests run via `pnpm test`. They use the SDK's in-memory `B2Simulator` so no network and no real B2 account is needed.
 - Coverage is gated at 95% statements / 85% branches / 100% functions / 95% lines via `pnpm test:coverage`. CI runs this on every PR.
-- The example workflows (`.github/workflows/example-*.yml`) are the **integration test suite**. They run against a real Backblaze test bucket on every PR that's not from a fork (forks don't have access to repo secrets and skip silently).
+- The example workflows (`.github/workflows/example-*.yml`) are the **integration test suite**. They run against a real Backblaze test bucket on push to `main` and on manual dispatch, not on pull requests (a pull request can change the action code they run with B2 secrets). Pull requests are covered by the Vitest suite on the standalone simulator.
 
 ## Style
 
