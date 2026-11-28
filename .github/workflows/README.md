@@ -37,7 +37,7 @@ They run on `push` to `main` and on `workflow_dispatch` (`example-scheduled-back
 | [example-sse-encryption.yml](./example-sse-encryption.yml) | Round-trip with SSE-B2 and SSE-C | `upload`, `download`, `sse` |
 | [example-head.yml](./example-head.yml) | Probe remote object metadata (size, sha1, contentType, fileInfo) without a body transfer | `head` |
 | [example-purge.yml](./example-purge.yml) | Permanent wipe of every file version under a prefix, including hide markers and history | `purge` |
-| [example-ml-cache-sync.yml](./example-ml-cache-sync.yml) | Round-trip an ML cache with explicit `direction` on both legs, then diff the restored tree (push / dispatch only) | `sync`, `purge` |
+| [example-ml-cache-sync.yml](./example-ml-cache-sync.yml) | Round-trip an ML cache with explicit `direction` on both legs, then diff the restored tree | `sync`, `purge` |
 
 Maintainers can dispatch each one manually from the Actions UI via `workflow_dispatch`.
 

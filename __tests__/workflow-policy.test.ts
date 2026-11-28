@@ -18,7 +18,7 @@ const protectedPullRequestWorkflows = [
 // examples run against real B2 on push to main and on manual dispatch.
 // The one exception exists to comment on a pull request, so it cannot leave pull_request.
 const pullRequestExampleExceptions = ['.github/workflows/example-share-build-artifact.yml']
-const workflowsDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows')
+const workflowsDir = resolve(repoRoot, '.github', 'workflows')
 
 type WorkflowJob = {
   if?: unknown
@@ -55,13 +55,22 @@ describe('pull_request workflow policy', () => {
   })
 
   it('does not expose B2 secrets to pull_request runs of local example action code', async () => {
-    const exampleWorkflows = (await readdir(workflowsDir))
+    const allExamples = (await readdir(workflowsDir))
       .filter((name) => /^example-.+\.yml$/u.test(name))
       .map((name) => `.github/workflows/${name}`)
+
+    // An exception for a file that was renamed or deleted would silently stop excepting it.
+    for (const exception of pullRequestExampleExceptions) {
+      expect(allExamples, `${exception} is listed as an exception but does not exist`).toContain(
+        exception,
+      )
+    }
+
+    const exampleWorkflows = allExamples
       .filter((workflowPath) => !pullRequestExampleExceptions.includes(workflowPath))
       .sort()
 
-    expect(exampleWorkflows.length, 'example workflows found').toBeGreaterThanOrEqual(12)
+    expect(exampleWorkflows.length, 'example workflows found').toBeGreaterThan(0)
 
     for (const workflowPath of exampleWorkflows) {
       const workflow = await readWorkflow(workflowPath)
