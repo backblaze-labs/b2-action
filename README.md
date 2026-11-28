@@ -15,7 +15,7 @@ A Backblaze-maintained B2 GitHub Action. TypeScript-native, built on [@backblaze
 - **Step-summary tables** rendered on every run via `$GITHUB_STEP_SUMMARY`, capped at 100 per-file rows with an omitted-row notice.
 - **Secret-safe.** App keys, auth tokens, and presigned URLs are auto-masked with `::add-mask::`.
 
-> **Live test suite = the examples.** Every workflow under [.github/workflows/example-*.yml](./.github/workflows/README.md) is both a copy-paste-runnable example and a live integration test. All but one run on every PR; [the ML cache round-trip](./.github/workflows/example-ml-cache-sync.yml) is push-only because it runs `uses: ./` with B2 secrets. For a full walkthrough of that pattern, see the [AI/ML pipelines guide](https://www.backblaze.com/docs/en/cloud-storage-automate-b2-storage-in-ai-ml-pipelines-with-b2-github-action).
+> **Live test suite = the examples.** Every workflow under [.github/workflows/example-*.yml](./.github/workflows/README.md) is both a copy-paste-runnable example and a live integration test. They run against real B2 on push to `main` and on manual dispatch, not on pull requests, because they run `uses: ./` with B2 secrets and a pull request can change that action code. The one exception, [the PR comment example](./.github/workflows/example-share-build-artifact.yml), exists to comment on a pull request. For a full walkthrough of that pattern, see the [AI/ML pipelines guide](https://www.backblaze.com/docs/en/cloud-storage-automate-b2-storage-in-ai-ml-pipelines-with-b2-github-action).
 
 ## Table of contents
 
