@@ -48,6 +48,7 @@ husky
 idempotency
 idempotent
 inlines
+katex
 keymd
 listhide
 lockdown
@@ -58,6 +59,7 @@ markdownlint
 markdownlintignore
 mbps
 md5
+micromark
 millis
 minimatch
 modtime

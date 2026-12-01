@@ -31641,8 +31641,181 @@ function getIDToken(aud) {
  */
 
 //# sourceMappingURL=core.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/upload-url-pool.js
-//#region src/auth/upload-url-pool.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/response-redaction.js
+// src/response-redaction.ts
+var AUTHORIZATION_TOKEN_REDACTED = "[redacted authorization token]";
+var INSPECT_CUSTOM = Symbol.for("nodejs.util.inspect.custom");
+var DIAGNOSTIC_KIND = "authorization-token-redacted";
+var ResponseAuthorizationToken = class {
+	#value;
+	constructor(value) {
+		this.#value = value;
+	}
+	read() {
+		return this.#value;
+	}
+};
+/**
+* Identifies a response carrying the SDK's diagnostic provenance marker.
+*
+* @param response - Response to check before trusted persistence.
+*
+* @returns Whether the response is a diagnostic summary.
+*
+* @internal
+*/
+function isDiagnosticAuthorizationResponse(response) {
+	return Object.getOwnPropertyDescriptor(response, "_b2sdkDiagnostic")?.value === DIAGNOSTIC_KIND;
+}
+function copyResponseData(response, authorizationToken) {
+	const copy = Object.fromEntries(Reflect.ownKeys(response).filter((key) => key !== "toJSON" && key !== INSPECT_CUSTOM).map((key) => [key, key === "authorizationToken" ? authorizationToken : Reflect.get(response, key)]));
+	Object.defineProperty(copy, "authorizationToken", {
+		value: authorizationToken,
+		enumerable: true,
+		configurable: true,
+		writable: true
+	});
+	return copy;
+}
+function redactResponse(response) {
+	const authorizationToken = response.authorizationToken;
+	const token = new ResponseAuthorizationToken(authorizationToken);
+	const target = Object.isExtensible(response) && Object.getOwnPropertyDescriptor(response, "authorizationToken")?.configurable !== false ? response : copyResponseData(response, authorizationToken);
+	Object.defineProperty(target, "authorizationToken", {
+		get: token.read.bind(token),
+		enumerable: false,
+		configurable: true
+	});
+	const summary = () => ({
+		...target,
+		authorizationToken: AUTHORIZATION_TOKEN_REDACTED,
+		_b2sdkDiagnostic: DIAGNOSTIC_KIND
+	});
+	if ("Bun" in globalThis) {
+		const prototype = Object.create(Object.getPrototypeOf(target));
+		Object.defineProperty(prototype, "toJSON", {
+			value: summary,
+			configurable: true
+		});
+		Object.setPrototypeOf(target, prototype);
+	}
+	Object.defineProperty(target, "toJSON", {
+		value: summary,
+		configurable: true
+	});
+	Object.defineProperty(target, INSPECT_CUSTOM, {
+		value: summary,
+		configurable: true
+	});
+	return target;
+}
+function forPersistence(response, helperName) {
+	if (isDiagnosticAuthorizationResponse(response)) throw new TypeError(`${helperName} requires the original response, not diagnostic JSON`);
+	const authorizationToken = response.authorizationToken;
+	if (typeof authorizationToken !== "string") throw new TypeError(`${helperName} requires a response with a string authorizationToken`);
+	return copyResponseData(response, authorizationToken);
+}
+/**
+* Stores the token behind a non-enumerable accessor and adds diagnostic hooks.
+*
+* @param response - Authorization response to prepare for diagnostics.
+*
+* @returns The response with redacted diagnostic serialization. On Bun, its prototype gains
+* an inherited non-enumerable `toJSON` method because Bun uses inherited JSON hooks.
+*/
+function redactAuthorizeAccountResponse(response) {
+	return redactResponse(response);
+}
+/**
+* Stores the token behind a non-enumerable accessor and adds diagnostic hooks.
+*
+* @param response - Upload URL response to prepare for diagnostics.
+*
+* @returns The response with redacted diagnostic serialization. On Bun, its prototype gains
+* an inherited non-enumerable `toJSON` method because Bun uses inherited JSON hooks.
+*/
+function redactGetUploadUrlResponse(response) {
+	return redactResponse(response);
+}
+/**
+* Stores the token behind a non-enumerable accessor and adds diagnostic hooks.
+*
+* @param response - Part upload URL response to prepare for diagnostics.
+*
+* @returns The response with redacted diagnostic serialization. On Bun, its prototype gains
+* an inherited non-enumerable `toJSON` method because Bun uses inherited JSON hooks.
+*/
+function redactGetUploadPartUrlResponse(response) {
+	return redactResponse(response);
+}
+/**
+* Stores the token behind a non-enumerable accessor and adds diagnostic hooks.
+*
+* @param response - Download authorization response to prepare for diagnostics.
+*
+* @returns The response with redacted diagnostic serialization. On Bun, its prototype gains
+* an inherited non-enumerable `toJSON` method because Bun uses inherited JSON hooks.
+*/
+function redactDownloadAuthorizationResponse(response) {
+	return redactResponse(response);
+}
+/**
+* Returns a hook-free copy retaining the real token for trusted persistence.
+* Store the result only in credential-grade storage and never print it.
+*
+* @param response - Original authorization response.
+*
+* @returns A plain response copy with the real token.
+*
+* @throws TypeError if the response carries the diagnostic marker or has no string token.
+*/
+function authorizeAccountResponseForPersistence(response) {
+	return forPersistence(response, "authorizeAccountResponseForPersistence");
+}
+/**
+* Returns a hook-free copy retaining the real token for trusted persistence.
+* Store the result only in credential-grade storage and never print it.
+*
+* @param response - Original upload URL response.
+*
+* @returns A plain response copy with the real token.
+*
+* @throws TypeError if the response carries the diagnostic marker or has no string token.
+*/
+function getUploadUrlResponseForPersistence(response) {
+	return forPersistence(response, "getUploadUrlResponseForPersistence");
+}
+/**
+* Returns a hook-free copy retaining the real token for trusted persistence.
+* Store the result only in credential-grade storage and never print it.
+*
+* @param response - Original part upload URL response.
+*
+* @returns A plain response copy with the real token.
+*
+* @throws TypeError if the response carries the diagnostic marker or has no string token.
+*/
+function getUploadPartUrlResponseForPersistence(response) {
+	return forPersistence(response, "getUploadPartUrlResponseForPersistence");
+}
+/**
+* Returns a hook-free copy retaining the real token for trusted persistence.
+* Store the result only in credential-grade storage and never print it.
+*
+* @param response - Original download authorization response.
+*
+* @returns A plain response copy with the real token.
+*
+* @throws TypeError if the response carries the diagnostic marker or has no string token.
+*/
+function downloadAuthorizationResponseForPersistence(response) {
+	return forPersistence(response, "downloadAuthorizationResponseForPersistence");
+}
+
+
+//# sourceMappingURL=response-redaction.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/upload-url-pool.js
+// src/auth/upload-url-pool.ts
 /**
 * Manages a pool of reusable upload URLs keyed by bucket ID or file ID.
 * URLs are checked out before an upload, checked back in on success, and
@@ -31694,13 +31867,13 @@ var UploadUrlPool = class {
 		this.#pools.clear();
 	}
 };
-//#endregion
 
 
 //# sourceMappingURL=upload-url-pool.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/in-memory.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/in-memory.js
 
-//#region src/auth/in-memory.ts
+
+// src/auth/in-memory.ts
 /**
 * In-memory implementation of {@link AccountInfo}.
 * Keeps the authorization response and upload URL pools in private fields.
@@ -31715,11 +31888,16 @@ var InMemoryAccountInfo = class {
 	#partUploadUrls = new UploadUrlPool();
 	/**
 	* Store a fresh authorization response, replacing any previous state.
+	* Responses with diagnostic hooks, accessors, or non-enumerable tokens are copied into
+	* plain stored state. Valid plain responses retain their existing identity behavior.
 	*
 	* @param auth - The authorize account response to store.
+	*
+	* @throws TypeError if the response is marked as diagnostic or has no string token.
 	*/
 	setAuth(auth) {
-		this.#auth = auth;
+		const tokenProperty = Object.getOwnPropertyDescriptor(auth, "authorizationToken");
+		this.#auth = tokenProperty?.enumerable !== true || typeof tokenProperty.value !== "string" || isDiagnosticAuthorizationResponse(auth) || "toJSON" in auth || Symbol.for("nodejs.util.inspect.custom") in auth ? authorizeAccountResponseForPersistence(auth) : auth;
 		this.#uploadUrls.clear();
 		this.#partUploadUrls.clear();
 	}
@@ -31924,106 +32102,11 @@ var InMemoryAccountInfo = class {
 		return this.#auth;
 	}
 };
-//#endregion
 
 
 //# sourceMappingURL=in-memory.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/ids.js
-//#region src/types/ids.ts
-/**
-* Creates a branded {@link AccountId} from a raw string.
-* @param raw - The raw account ID string from the B2 API.
-*
-* @returns A branded AccountId value.
-*/
-function accountId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link BucketId} from a raw string.
-* @param raw - The raw bucket ID string from the B2 API.
-*
-* @returns A branded BucketId value.
-*/
-function bucketId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link FileId} from a raw string.
-* @param raw - The raw file ID string from the B2 API.
-*
-* @returns A branded FileId value.
-*/
-function fileId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link KeyId} from a raw string.
-* @param raw - The raw key ID string from the B2 API.
-*
-* @returns A branded KeyId value.
-*/
-function keyId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link ApplicationKeyId} from a raw string.
-* @param raw - The raw application key ID string from the B2 API.
-*
-* @returns A branded ApplicationKeyId value.
-*/
-function applicationKeyId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link GroupId} from a raw string.
-* @param raw - The raw group ID string from the Partner API.
-*
-* @returns A branded GroupId value.
-*/
-function groupId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link ComputerId} from a raw string.
-* @param raw - The raw computer ID string from the Computer Backup API.
-*
-* @returns A branded ComputerId value.
-*/
-function computerId(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link PartnerToken} from a raw authorization token string.
-* @param raw - The raw Partner/Backup authorization token from the B2 API.
-*
-* @returns A branded PartnerToken value.
-*/
-function partnerToken(raw) {
-	return raw;
-}
-/**
-* Creates a branded {@link LargeFileId} from a raw string.
-*
-* `LargeFileId` is the same wire-level shape as `FileId` but is a
-* distinct brand so that "ID of an in-progress multipart upload" and
-* "ID of a committed file version" don't get mixed up by accident.
-* `b2_start_large_file` returns one; `b2_finish_large_file` consumes it
-* and produces a regular `FileId`.
-*
-* @param raw - The raw large-file ID string from the B2 API.
-*
-* @returns A branded LargeFileId value.
-*/
-function largeFileId(raw) {
-	return raw;
-}
-//#endregion
-
-
-//# sourceMappingURL=ids.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/internal/url-redaction.js
-//#region src/internal/url-redaction.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/internal/url-redaction.js
+// src/internal/url-redaction.ts
 /**
 * Redact a URL before including it in an error message.
 *
@@ -32050,174 +32133,11 @@ function url_redaction_redactUrlForError(url, options = {}) {
 function redactPathname(pathname) {
 	return pathname.split("/").some(Boolean) ? "/..." : pathname;
 }
-//#endregion
 
 
 //# sourceMappingURL=url-redaction.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/abort.js
-//#region src/util/abort.ts
-/**
-* Abort-signal and cancellation-error helpers shared across SDK operations.
-*
-* @packageDocumentation
-*/
-/**
-* Resolves the abort reason for a signal, defaulting to a standard `AbortError`.
-*
-* @param signal - The aborted signal whose reason should be resolved.
-*
-* @returns The signal's `reason`, or a fresh `AbortError` DOMException when unset.
-*/
-function abortReason(signal) {
-	return signal.reason ?? new DOMException("Aborted", "AbortError");
-}
-/**
-* Returns whether an error represents an abort.
-*
-* @param err - Unknown thrown value.
-*
-* @returns True for `Error` or `DOMException` instances named `AbortError`.
-*/
-function isAbortError(err) {
-	return isNamedError(err, "AbortError");
-}
-/**
-* Returns whether an error should be treated as the given signal's abort.
-*
-* @param signal - Controlling signal for the operation.
-* @param err - Unknown thrown value.
-*
-* @returns True when the signal is aborted and `err` is either the signal's
-* reason or a trusted `AbortError` instance.
-*/
-function isSignalAbortError(signal, err) {
-	if (signal?.aborted !== true) return false;
-	if (signal.reason !== void 0 && Object.is(err, signal.reason)) return true;
-	return isAbortError(err);
-}
-/**
-* Returns whether an error represents a timeout.
-*
-* @param err - Unknown thrown value.
-*
-* @returns True for `Error` or `DOMException` instances named `TimeoutError`.
-*/
-function isTimeoutError(err) {
-	return isNamedError(err, "TimeoutError");
-}
-/**
-* Throws the abort reason if the signal is already aborted; otherwise returns.
-*
-* @param signal - The signal to check, or undefined to skip the check.
-*
-* @throws The signal's abort reason when the signal is already aborted.
-*/
-function throwIfSignalAborted(signal) {
-	if (signal?.aborted === true) throw abortReason(signal);
-}
-/**
-* Races a promise against an abort signal. Rejects with the signal's abort
-* reason if the signal fires first, detaching the listener and suppressing the
-* losing promise's rejection so it never surfaces as an unhandled rejection.
-*
-* The underlying work must still receive the same signal so transports can
-* cancel their network activity. This helper only makes callers stop waiting
-* promptly even when a test double or custom transport ignores the signal.
-*
-* @param promise - The work to await.
-* @param signal - Abort signal, or undefined to await the promise directly.
-*
-* @returns The resolved value of `promise` when it settles before the signal aborts.
-*
-* @throws The abort reason if the signal aborts first, or the promise's rejection.
-*/
-async function raceWithAbort(promise, signal) {
-	if (signal === void 0) return promise;
-	if (signal.aborted) {
-		promise.catch(() => {});
-		throw abortReason(signal);
-	}
-	let removeAbortListener;
-	const aborted = new Promise((_, reject) => {
-		const onAbort = () => {
-			promise.catch(() => {});
-			reject(abortReason(signal));
-		};
-		signal.addEventListener("abort", onAbort, { once: true });
-		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
-		if (signal.aborted) onAbort();
-	});
-	try {
-		return await Promise.race([promise, aborted]);
-	} finally {
-		removeAbortListener?.();
-	}
-}
-function isNamedError(err, name) {
-	try {
-		return (err instanceof DOMException || err instanceof Error) && err.name === name;
-	} catch {
-		return false;
-	}
-}
-//#endregion
-
-
-//# sourceMappingURL=abort.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/http/retry.js
-//#region src/http/retry.ts
-/** Default retry settings: 5 retries, 1s initial delay, 64s max delay, 15 minute timeout. */
-var DEFAULT_RETRY_OPTIONS = {
-	maxRetries: 5,
-	maxRetryDelayMs: 64e3,
-	initialRetryDelayMs: 1e3,
-	requestTimeoutMs: 9e5
-};
-/**
-* Computes the delay before the next retry using exponential backoff with jitter.
-* If a `Retry-After` value is provided by the server, it takes precedence over
-* the calculated backoff (still capped at {@link RetryOptions.maxRetryDelayMs}).
-*
-* @param attempt - Zero-based retry attempt index.
-* @param options - Retry configuration with delay bounds.
-* @param retryAfter - Server-provided retry delay in seconds, if any.
-*
-* @returns The delay in milliseconds before the next retry attempt.
-*/
-function computeBackoff(attempt, options, retryAfter) {
-	if (retryAfter !== void 0 && retryAfter > 0) return Math.min(retryAfter * 1e3, options.maxRetryDelayMs);
-	const base = options.initialRetryDelayMs * 2 ** attempt;
-	const jitter = Math.random() * base * .5;
-	return Math.min(base + jitter, options.maxRetryDelayMs);
-}
-/**
-* Returns a promise that resolves after the given delay. Supports cancellation
-* via an optional AbortSignal.
-*
-* @param ms - Delay in milliseconds.
-* @param signal - Optional abort signal to cancel the sleep early.
-*
-* @returns A promise that resolves when the delay elapses or rejects if aborted.
-*/
-function sleep(ms, signal) {
-	return new Promise((resolve, reject) => {
-		if (signal?.aborted) {
-			reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-			return;
-		}
-		const timer = setTimeout(resolve, ms);
-		signal?.addEventListener("abort", () => {
-			clearTimeout(timer);
-			reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-		}, { once: true });
-	});
-}
-//#endregion
-
-
-//# sourceMappingURL=retry.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/errors.js
-//#region src/types/errors.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/errors.js
+// src/types/errors.ts
 /**
 * B2 API error codes documented by the SDK.
 * This list drives `KnownB2ErrorCode`; `B2ErrorCode` adds a string fallback
@@ -32269,14 +32189,13 @@ var KNOWN_B2_ERROR_CODES = [
 	"method_failure",
 	"bad_sha1_checksum"
 ];
-//#endregion
 
 
 //# sourceMappingURL=errors.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/errors/index.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/errors/index.js
 
 
-//#region src/errors/index.ts
+// src/errors/index.ts
 /**
 * Typed error hierarchy for B2 API failures.
 *
@@ -33134,13 +33053,1289 @@ function classifyError(response, options) {
 	if (isKnownB2ErrorCode(response.code)) return classifyKnownError(response, response.code, options);
 	return classifyUnknownError(response, options);
 }
-//#endregion
 
 
 //# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/encryption.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/realms.js
 
-//#region src/types/encryption.ts
+
+// src/auth/realms.ts
+var VERIFIED_REALM_URLS = {
+	/** Public production B2 Native API authorize endpoint. */
+	production: "https://api.backblazeb2.com",
+	/** Backblaze staging authorize endpoint from the official Python SDK realm map. */
+	staging: "https://api.backblaze.net"
+};
+/**
+* Built-in realm aliases to their `b2_authorize_account` base API URLs.
+* The object remains a mutable `Record<string, string>` for source
+* compatibility with earlier SDK versions that let applications add local
+* aliases. SDK internals validate only the built-in aliases in
+* `VERIFIED_REALM_URLS`; pass direct custom realm URLs to `B2Client` instead
+* of relying on mutation for new code.
+*/
+var REALM_URLS = { ...VERIFIED_REALM_URLS };
+var HTTP_REALM_URL_WITH_HOST = /^https?:\/\/[^/?#]/i;
+function parseAbsoluteRealmUrl(realmUrl) {
+	try {
+		return new URL(realmUrl);
+	} catch {
+		return null;
+	}
+}
+function realmUrlForError(realmUrl, url = parseAbsoluteRealmUrl(realmUrl)) {
+	return url_redaction_redactUrlForError(url ?? realmUrl, { invalidUrlLabel: "<invalid realm URL>" });
+}
+function isLoopbackHost(hostname) {
+	const host = hostname.toLowerCase();
+	if (host === "[::1]" || host === "::1") return true;
+	const parts = host.split(".");
+	return parts.length === 4 && parts[0] === "127" && parts.every((part) => /^\d+$/.test(part) && Number(part) <= 255);
+}
+function assertAuthorizableRealmScheme(realmUrl, url) {
+	if ((url.protocol === "https:" || url.protocol === "http:") && (!HTTP_REALM_URL_WITH_HOST.test(realmUrl) || url.hostname === "")) throw new B2RealmConfigurationError(`realm URL must be an absolute HTTP(S) URL with a hostname for authorization: ${realmUrlForError(realmUrl, url)}`);
+	if (url.protocol === "https:") return;
+	if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return;
+	if (url.protocol === "http:") throw new B2RealmConfigurationError(`refusing to send credentials over plaintext HTTP realm: ${realmUrlForError(realmUrl, url)}`);
+	throw new B2RealmConfigurationError(`realm URL must use HTTPS or loopback IP HTTP for authorization: ${realmUrlForError(realmUrl, url)}`);
+}
+function assertRealmBaseUrl(realmUrl, url) {
+	if (url.username === "" && url.password === "" && url.search === "" && url.hash === "") return;
+	throw new B2RealmConfigurationError(`realm URL must not include credentials, query, or fragment for authorization: ${realmUrlForError(realmUrl, url)}`);
+}
+/**
+* Validate a realm URL before it is used for credential-bearing authorization.
+* Any accepted custom HTTPS host receives the application key during authorize;
+* do not derive custom realm URLs from untrusted input. Realm URLs must be base
+* URLs without userinfo, query strings, or fragments.
+*
+* @param realmUrl - The resolved realm URL to validate.
+*
+* @throws B2RealmConfigurationError when the realm URL is not absolute, is not
+* a base URL, uses an unsupported scheme, or uses non-loopback plaintext HTTP.
+* Loopback IP HTTP is accepted only for local testing and sends the application
+* key unencrypted to whichever process is listening on that address and port.
+*/
+function assertSecureRealmUrl(realmUrl) {
+	const url = parseAbsoluteRealmUrl(realmUrl);
+	if (url === null) throw new B2RealmConfigurationError(`realm URL must be absolute for authorization: ${realmUrlForError(realmUrl, url)}`);
+	assertRealmBaseUrl(realmUrl, url);
+	assertAuthorizableRealmScheme(realmUrl, url);
+}
+function isRealmName(realm) {
+	return Object.hasOwn(VERIFIED_REALM_URLS, realm);
+}
+/**
+* Resolve a realm name to its base API URL. Unknown strings are returned
+* unchanged so callers can resolve custom aliases before authorization.
+*
+* @param realm - The realm name or direct URL to resolve.
+*
+* @returns The mapped base API URL for a known realm, otherwise `realm`.
+*/
+function getRealmUrl(realm) {
+	return isRealmName(realm) ? VERIFIED_REALM_URLS[realm] : realm;
+}
+
+
+//# sourceMappingURL=realms.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/abort.js
+// src/util/abort.ts
+/**
+* Abort-signal and cancellation-error helpers shared across SDK operations.
+*
+* @packageDocumentation
+*/
+/**
+* Resolves the abort reason for a signal, defaulting to a standard `AbortError`.
+*
+* @param signal - The aborted signal whose reason should be resolved.
+*
+* @returns The signal's `reason`, or a fresh `AbortError` DOMException when unset.
+*/
+function abortReason(signal) {
+	return signal.reason ?? new DOMException("Aborted", "AbortError");
+}
+/**
+* Returns whether an error represents an abort.
+*
+* @param err - Unknown thrown value.
+*
+* @returns True for `Error` or `DOMException` instances named `AbortError`.
+*/
+function isAbortError(err) {
+	return isNamedError(err, "AbortError");
+}
+/**
+* Returns whether an error should be treated as the given signal's abort.
+*
+* @param signal - Controlling signal for the operation.
+* @param err - Unknown thrown value.
+*
+* @returns True when the signal is aborted and `err` is either the signal's
+* reason or a trusted `AbortError` instance.
+*/
+function isSignalAbortError(signal, err) {
+	if (signal?.aborted !== true) return false;
+	if (signal.reason !== void 0 && Object.is(err, signal.reason)) return true;
+	return isAbortError(err);
+}
+/**
+* Returns whether an error represents a timeout.
+*
+* @param err - Unknown thrown value.
+*
+* @returns True for `Error` or `DOMException` instances named `TimeoutError`.
+*/
+function isTimeoutError(err) {
+	return isNamedError(err, "TimeoutError");
+}
+/**
+* Throws the abort reason if the signal is already aborted; otherwise returns.
+*
+* @param signal - The signal to check, or undefined to skip the check.
+*
+* @throws The signal's abort reason when the signal is already aborted.
+*/
+function throwIfSignalAborted(signal) {
+	if (signal?.aborted === true) throw abortReason(signal);
+}
+/**
+* Races a promise against an abort signal. Rejects with the signal's abort
+* reason if the signal fires first, detaching the listener and suppressing the
+* losing promise's rejection so it never surfaces as an unhandled rejection.
+*
+* The underlying work must still receive the same signal so transports can
+* cancel their network activity. This helper only makes callers stop waiting
+* promptly even when a test double or custom transport ignores the signal.
+*
+* @param promise - The work to await.
+* @param signal - Abort signal, or undefined to await the promise directly.
+*
+* @returns The resolved value of `promise` when it settles before the signal aborts.
+*
+* @throws The abort reason if the signal aborts first, or the promise's rejection.
+*/
+async function raceWithAbort(promise, signal) {
+	if (signal === void 0) return promise;
+	if (signal.aborted) {
+		promise.catch(() => {});
+		throw abortReason(signal);
+	}
+	let removeAbortListener;
+	const aborted = new Promise((_, reject) => {
+		const onAbort = () => {
+			promise.catch(() => {});
+			reject(abortReason(signal));
+		};
+		signal.addEventListener("abort", onAbort, { once: true });
+		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
+		if (signal.aborted) onAbort();
+	});
+	try {
+		return await Promise.race([promise, aborted]);
+	} finally {
+		removeAbortListener?.();
+	}
+}
+function isNamedError(err, name) {
+	try {
+		return (err instanceof DOMException || err instanceof Error) && err.name === name;
+	} catch {
+		return false;
+	}
+}
+
+
+//# sourceMappingURL=abort.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/reauth-coalescer.js
+
+// src/auth/reauth-coalescer.ts
+/**
+* Coalesces concurrent reauthorization requests into one in-flight refresh.
+* Each caller waits independently with its own abort signal. The shared
+* refresh receives a coalescer-owned signal and is aborted only when every
+* active waiter has stopped waiting before the refresh settles. A successful,
+* failed, or aborted refresh clears the in-flight slot so the next call can
+* start a new refresh.
+*
+* @internal
+*/
+var ReauthCoalescer = class {
+	#refresh;
+	#inflight = null;
+	/**
+	* Creates a new reauthorization coalescer.
+	*
+	* @param refresh - The callback that performs one shared refresh.
+	*/
+	constructor(refresh) {
+		this.#refresh = refresh;
+	}
+	/**
+	* Runs or joins the current refresh. If `signal` is already aborted, the
+	* refresh callback is not called. If this waiter aborts while other waiters
+	* remain, only this call rejects; the shared refresh continues for the
+	* remaining waiters.
+	*
+	* @param signal - Optional abort signal for this waiter.
+	*
+	* @returns The shared refresh result.
+	*/
+	run(signal) {
+		throwIfSignalAborted(signal);
+		const inflight = this.#inflight ?? this.start();
+		inflight.waiters += 1;
+		return raceWithAbort(inflight.promise, signal).finally(() => {
+			inflight.waiters -= 1;
+			if (inflight.waiters === 0 && !inflight.settled && !inflight.controller.signal.aborted)
+ /* v8 ignore next -- waiters can only leave an unsettled refresh by aborting their signal */
+			inflight.controller.abort(signal?.aborted === true ? abortReason(signal) : void 0);
+		});
+	}
+	start() {
+		const controller = new AbortController();
+		const inflight = {
+			controller,
+			promise: raceWithAbort(this.#refresh(controller.signal), controller.signal).finally(() => {
+				/* v8 ignore next -- defensive: callers cannot start a replacement while this is current */
+				if (this.#inflight?.controller !== controller) return;
+				this.#inflight.settled = true;
+				this.#inflight = null;
+			}),
+			waiters: 0,
+			settled: false
+		};
+		this.#inflight = inflight;
+		return inflight;
+	}
+};
+
+
+//# sourceMappingURL=reauth-coalescer.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/file.js
+// src/types/file.ts
+/**
+* Named constants for the action that created a file version.
+*
+* @example
+* ```ts
+* if (file.action === FileAction.Hide) { ... }
+* ```
+*/
+var FileAction = {
+	/** Large file upload started but not yet finished. */
+	Start: "start",
+	/** Normal upload (small or finished large file). */
+	Upload: "upload",
+	/** Hide marker (soft delete). */
+	Hide: "hide",
+	/** Virtual folder marker. */
+	Folder: "folder",
+	/** Created via server-side copy. */
+	Copy: "copy"
+};
+/** MIME type B2 returns for hide-marker rows in `b2_list_file_versions`. */
+var HIDE_MARKER_CONTENT_TYPE = "application/x-bz-hide-marker";
+/**
+* Named constants for how metadata is handled during a file copy.
+*
+* @example
+* ```ts
+* await bucket.copyFile({ ..., metadataDirective: MetadataDirective.Replace })
+* ```
+*/
+var MetadataDirective = {
+	/** Preserve the source file's contentType and fileInfo. */
+	Copy: "COPY",
+	/** Use the values provided in the copy request. */
+	Replace: "REPLACE"
+};
+
+
+//# sourceMappingURL=file.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/ids.js
+// src/types/ids.ts
+/**
+* Creates a branded {@link AccountId} from a raw string.
+* @param raw - The raw account ID string from the B2 API.
+*
+* @returns A branded AccountId value.
+*/
+function accountId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link BucketId} from a raw string.
+* @param raw - The raw bucket ID string from the B2 API.
+*
+* @returns A branded BucketId value.
+*/
+function bucketId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link FileId} from a raw string.
+* @param raw - The raw file ID string from the B2 API.
+*
+* @returns A branded FileId value.
+*/
+function fileId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link KeyId} from a raw string.
+* @param raw - The raw key ID string from the B2 API.
+*
+* @returns A branded KeyId value.
+*/
+function keyId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link ApplicationKeyId} from a raw string.
+* @param raw - The raw application key ID string from the B2 API.
+*
+* @returns A branded ApplicationKeyId value.
+*/
+function applicationKeyId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link GroupId} from a raw string.
+* @param raw - The raw group ID string from the Partner API.
+*
+* @returns A branded GroupId value.
+*/
+function groupId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link ComputerId} from a raw string.
+* @param raw - The raw computer ID string from the Computer Backup API.
+*
+* @returns A branded ComputerId value.
+*/
+function computerId(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link PartnerToken} from a raw authorization token string.
+* @param raw - The raw Partner/Backup authorization token from the B2 API.
+*
+* @returns A branded PartnerToken value.
+*/
+function partnerToken(raw) {
+	return raw;
+}
+/**
+* Creates a branded {@link LargeFileId} from a raw string.
+*
+* `LargeFileId` is the same wire-level shape as `FileId` but is a
+* distinct brand so that "ID of an in-progress multipart upload" and
+* "ID of a committed file version" don't get mixed up by accident.
+* `b2_start_large_file` returns one; `b2_finish_large_file` consumes it
+* and produces a regular `FileId`.
+*
+* @param raw - The raw large-file ID string from the B2 API.
+*
+* @returns A branded LargeFileId value.
+*/
+function largeFileId(raw) {
+	return raw;
+}
+
+
+//# sourceMappingURL=ids.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/abort-scope.js
+// src/upload/abort-scope.ts
+/**
+* Creates an abort scope linked to an optional upstream signal.
+* Task failures can abort the same scope so sibling tasks stop promptly.
+* @param upstream - Caller-provided abort signal, if any.
+*
+* @returns A linked abort scope.
+*/
+function createAbortScope(upstream) {
+	const controller = new AbortController();
+	let upstreamAbort;
+	const abort = (reason) => {
+		if (!controller.signal.aborted) controller.abort(reason);
+	};
+	if (upstream?.aborted === true) abort(upstream.reason);
+	else if (upstream !== void 0) {
+		upstreamAbort = () => abort(upstream.reason);
+		upstream.addEventListener("abort", upstreamAbort, { once: true });
+	}
+	return {
+		signal: controller.signal,
+		abort,
+		dispose() {
+			if (upstreamAbort !== void 0) upstream?.removeEventListener("abort", upstreamAbort);
+		}
+	};
+}
+/**
+* Throws the abort reason or first task rejection from a settled task set.
+* @param settled - Results from `Promise.allSettled`.
+* @param abortScope - Scope that coordinated the tasks.
+*
+* @throws The abort reason or first rejected task reason.
+*/
+function throwRejectedOrAbortReason(settled, abortScope) {
+	const rejected = settled.find((result) => result.status === "rejected");
+	if (rejected === void 0) return;
+	if (abortScope.signal.aborted && abortScope.signal.reason !== void 0) throw abortScope.signal.reason;
+	/* v8 ignore next -- Defensive fallback for unexpected task rejections outside the abort scope. */
+	throw rejected.reason;
+}
+
+
+//# sourceMappingURL=abort-scope.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/best-effort.js
+// src/util/best-effort.ts
+/**
+* Runs an async cleanup operation and swallows any rejection.
+*
+* Used at error-handling boundaries (e.g. after a multipart upload fails,
+* when trying to `cancelLargeFile` on the orphaned upload). The primary
+* error is what the caller wants to see; a secondary failure during
+* cleanup must not shadow it.
+*
+* Naming the pattern instead of inlining a try/catch with an empty catch
+* makes the intent explicit at the call site: this is best-effort cleanup,
+* not a silent error swallow.
+*
+* @param fn - Cleanup async function. Its return value is ignored; any
+*   thrown error or rejected promise is caught and discarded.
+* @param onError - Optional observer called with the swallowed cleanup error.
+*
+* @returns A promise that always resolves, regardless of `fn`'s outcome.
+*
+* @example
+* ```ts
+* try {
+*   await uploadParts(...)
+* } catch (err) {
+*   await bestEffort(() =>
+*     raw.cancelLargeFile(apiUrl, authToken, { fileId: largeFileId }),
+*   )
+*   throw err
+* }
+* ```
+*/
+async function bestEffort(fn, onError) {
+	try {
+		await fn();
+	} catch (error) {
+		try {
+			onError?.(error);
+		} catch {}
+	}
+}
+
+
+//# sourceMappingURL=best-effort.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/cancel.js
+
+
+// src/upload/cancel.ts
+/** Default wall-clock bound for best-effort cleanup calls after upload failure. */
+var DEFAULT_CLEANUP_TIMEOUT_MS = 3e4;
+var fallbackCleanupDisposers = /* @__PURE__ */ new WeakMap();
+/**
+* Cancels an unfinished large file on a best-effort basis. Used at every
+* error-handling boundary in the multipart upload, write-stream, and
+* server-side copy paths to roll back in-progress uploads without
+* letting a cancellation failure mask the underlying error the caller
+* is about to see.
+*
+* Centralising the call removes a five-line `bestEffort` block that
+* recurred at six sites with identical shape — the only thing that
+* changed was the captured `fileId` and the surrounding error trail.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state for the API URL + token.
+* @param fileId - The in-progress large file ID to cancel.
+* @param options - Optional request controls and cleanup-failure observer.
+*
+* @returns A promise that always resolves, regardless of the cancel
+*   call's outcome.
+*/
+async function cancelLargeFileBestEffort(raw, accountInfo, fileId, options) {
+	await bestEffort(async () => {
+		const requestOptions = cleanupRequestOptions(options?.signal);
+		await waitForCleanup(raw.cancelLargeFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { fileId }, requestOptions), requestOptions.signal);
+	}, (error) => options?.onCleanupFailure?.({
+		fileId,
+		error,
+		reason: "cancel-failed"
+	}));
+}
+/**
+* Returns cleanup request controls with a live timeout signal.
+*
+* @param signal - Caller-provided abort signal, if any.
+* @param timeoutMs - Maximum time to spend waiting for cleanup.
+*
+* @returns Request controls with a signal independent of an already-aborted caller signal.
+*/
+function cleanupRequestOptions(signal, timeoutMs = DEFAULT_CLEANUP_TIMEOUT_MS) {
+	return { signal: createCleanupSignal(signal, timeoutMs) };
+}
+function createCleanupSignal(signal, timeoutMs) {
+	if (typeof AbortSignal.timeout === "function") {
+		if (signal === void 0 || signal.aborted) return AbortSignal.timeout(timeoutMs);
+		if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
+	}
+	return createFallbackCleanupSignal(signal, timeoutMs);
+}
+function createFallbackCleanupSignal(signal, timeoutMs) {
+	const controller = new AbortController();
+	const timeout = setTimeout(() => {
+		abortFallbackCleanup(controller, cleanupTimeoutReason(), cleanup);
+	}, timeoutMs);
+	const onAbort = () => {
+		const reason = signal === void 0 ? cleanupDomException("Cleanup aborted", "AbortError") : cleanupAbortReason(signal);
+		abortFallbackCleanup(controller, reason, cleanup);
+	};
+	const cleanup = () => {
+		clearTimeout(timeout);
+		signal?.removeEventListener("abort", onAbort);
+		fallbackCleanupDisposers.delete(controller.signal);
+	};
+	fallbackCleanupDisposers.set(controller.signal, cleanup);
+	if (signal === void 0 || signal.aborted) return controller.signal;
+	signal.addEventListener("abort", onAbort, { once: true });
+	controller.signal.addEventListener("abort", cleanup, { once: true });
+	return controller.signal;
+}
+function abortFallbackCleanup(controller, reason, cleanup) {
+	if (!controller.signal.aborted) controller.abort(reason);
+	cleanup();
+}
+async function waitForCleanup(request, signal) {
+	if (signal.aborted) throw cleanupAbortReason(signal);
+	let removeAbortListener;
+	const aborted = new Promise((_resolve, reject) => {
+		const onAbort = () => reject(cleanupAbortReason(signal));
+		signal.addEventListener("abort", onAbort, { once: true });
+		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
+	});
+	try {
+		await Promise.race([request, aborted]);
+	} finally {
+		removeAbortListener?.();
+		fallbackCleanupDisposers.get(signal)?.();
+		request.catch(() => {});
+	}
+}
+function cleanupAbortReason(signal) {
+	return signal.reason ?? cleanupDomException("Cleanup aborted", "AbortError");
+}
+function cleanupTimeoutReason() {
+	return cleanupDomException("Cleanup timed out", "TimeoutError");
+}
+function cleanupDomException(message, name) {
+	if (typeof DOMException === "function") return new DOMException(message, name);
+	const error = new Error(message);
+	error.name = name;
+	return error;
+}
+/**
+* Emits an observable cleanup event when cancellation is deliberately skipped
+* because `b2_finish_large_file` may already have committed the file.
+* @param fileId - Large file whose final state is ambiguous.
+* @param error - Ambiguous finish error that will be thrown to the caller.
+* @param onCleanupFailure - Optional observer for cleanup-related events.
+*/
+function notifyAmbiguousLargeFileCleanupSkipped(fileId, error, onCleanupFailure) {
+	try {
+		onCleanupFailure?.({
+			fileId,
+			error,
+			reason: "finish-ambiguous"
+		});
+	} catch {}
+}
+/**
+* Adds high-level reconciliation metadata to an ambiguous finish response-body
+* error and notifies the cleanup observer that cancellation was skipped.
+*
+* @param err - Raw finish response-body error from the low-level client.
+* @param options - Large-file context used for reconciliation.
+*
+* @returns The enriched {@link FinishLargeFileResponseBodyError}.
+*/
+function handleAmbiguousFinishLargeFileResponseBodyError(err, options) {
+	const enriched = err.fileId === options.fileId && err.bucketId === options.bucketId && err.fileName === options.fileName ? err : new FinishLargeFileResponseBodyError(err.message, {
+		cause: err.cause ?? err,
+		fileId: options.fileId,
+		bucketId: options.bucketId,
+		fileName: options.fileName
+	});
+	notifyAmbiguousLargeFileCleanupSkipped(options.fileId, enriched, options.onCleanupFailure);
+	return enriched;
+}
+/**
+* Performs the shared large-file failure policy: ambiguous finish-body errors
+* are enriched and left uncancelled, while all pre-finish errors trigger
+* best-effort cancellation.
+*
+* @param err - Error from a multipart upload/copy/write-stream path.
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param context - Large file metadata used for cleanup and diagnostics.
+* @param options - Cleanup policy controls.
+*
+* @returns The error that should be surfaced to the caller.
+*/
+async function resolveLargeFileErrorAfterCleanup(err, raw, accountInfo, context, options = {}) {
+	if (err instanceof FinishLargeFileResponseBodyError) return handleAmbiguousFinishLargeFileResponseBodyError(err, context);
+	if (options.cancelOnError ?? true) await cancelLargeFileBestEffort(raw, accountInfo, context.fileId, {
+		...context.signal !== void 0 ? { signal: context.signal } : {},
+		...context.onCleanupFailure !== void 0 ? { onCleanupFailure: context.onCleanupFailure } : {}
+	});
+	return err;
+}
+/**
+* Throwing wrapper around {@link resolveLargeFileErrorAfterCleanup} for paths
+* that can surface the error directly.
+* @param err - Error from a multipart upload/copy/write-stream path.
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param context - Large file metadata used for cleanup and diagnostics.
+* @param options - Cleanup policy controls.
+*
+* @throws The resolved large-file error after cleanup policy is applied.
+*/
+async function cleanupAfterLargeFileError(err, raw, accountInfo, context, options) {
+	throw await resolveLargeFileErrorAfterCleanup(err, raw, accountInfo, context, options);
+}
+
+
+//# sourceMappingURL=cancel.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/concurrency.js
+// src/upload/concurrency.ts
+/**
+* Bounded concurrency primitive.
+*
+* Limits the number of concurrent operations to a fixed maximum. Callers
+* {@link acquire} a slot before starting work and {@link release} it when done.
+* If all slots are taken, `acquire` returns a promise that resolves when a slot
+* becomes available.
+*/
+var Semaphore = class {
+	limit;
+	current = 0;
+	queue = [];
+	/**
+	* @param limit - Maximum number of concurrent acquisitions. Must be a
+	*   positive integer; values `<= 0` would create a semaphore that
+	*   never lets anything through (all `acquire()` calls would queue
+	*   forever), so the constructor throws fast instead.
+	*
+	* @throws `RangeError` when `limit` is not a positive integer.
+	*/
+	constructor(limit) {
+		this.limit = limit;
+		if (!Number.isInteger(limit) || limit <= 0) throw new RangeError(`Semaphore limit must be a positive integer; received ${limit}. A non-positive limit produces a deadlocked semaphore — fail fast at construction instead.`);
+	}
+	/**
+	* Acquires a slot, waiting if the limit has been reached.
+	* @returns A promise that resolves when a slot is available.
+	*/
+	async acquire() {
+		if (this.current < this.limit) {
+			this.current++;
+			return;
+		}
+		return new Promise((resolve) => {
+			this.queue.push(resolve);
+		});
+	}
+	/** Releases a slot, unblocking the next queued caller if any. */
+	release() {
+		const next = this.queue.shift();
+		if (next) next();
+		else this.current--;
+	}
+	/**
+	* Number of slots currently available.
+	*
+	* @returns The count of free concurrency slots.
+	*/
+	get available() {
+		return this.limit - this.current;
+	}
+};
+/**
+* Maps over an array with bounded concurrency.
+*
+* @param items - Input items to process.
+* @param concurrency - Maximum number of items processed in parallel.
+* @param fn - Async function applied to each item.
+*
+* @returns Results in the same order as the input items.
+*/
+async function mapConcurrent(items, concurrency, fn) {
+	const sem = new Semaphore(concurrency);
+	const results = new Array(items.length);
+	const tasks = items.map(async (item, i) => {
+		await sem.acquire();
+		try {
+			results[i] = await fn(item, i);
+		} finally {
+			sem.release();
+		}
+	});
+	await Promise.all(tasks);
+	return results;
+}
+
+
+//# sourceMappingURL=concurrency.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/finish.js
+
+
+// src/upload/finish.ts
+/**
+* Calls `b2_finish_large_file` and classifies failures after dispatch that can
+* hide an already-committed file as ambiguous finish failures.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param context - Finish request data and reconciliation metadata.
+*
+* @returns The completed file version metadata.
+*/
+async function finishLargeFileWithAbortReconciliation(raw, accountInfo, context) {
+	context.signal?.throwIfAborted();
+	try {
+		return await raw.finishLargeFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
+			fileId: context.fileId,
+			partSha1Array: context.partSha1s
+		}, context.signal === void 0 && context.retry === void 0 ? void 0 : {
+			...context.signal !== void 0 ? { signal: context.signal } : {},
+			...context.retry !== void 0 ? { retry: context.retry } : {}
+		});
+	} catch (err) {
+		if (err instanceof FinishLargeFileResponseBodyError) throw finishLargeFileResponseBodyErrorWithContext(err, context);
+		if (isAmbiguousFinishDispatchFailure(err, context.signal)) throw new FinishLargeFileResponseBodyError("b2_finish_large_file failed after dispatch; final file state is ambiguous.", {
+			cause: err,
+			fileId: context.fileId,
+			bucketId: context.bucketId,
+			fileName: context.fileName
+		});
+		throw err;
+	}
+}
+function finishLargeFileResponseBodyErrorWithContext(err, context) {
+	if (err.fileId === context.fileId && err.bucketId === context.bucketId && err.fileName === context.fileName) return err;
+	return new FinishLargeFileResponseBodyError(err.message, {
+		cause: err.cause ?? err,
+		fileId: context.fileId,
+		bucketId: context.bucketId,
+		fileName: context.fileName
+	});
+}
+function isAmbiguousFinishDispatchFailure(err, signal) {
+	if (err instanceof NetworkError) return true;
+	if (isTimeoutError(err)) return true;
+	if (signal?.aborted !== true) return false;
+	if (signal.reason !== void 0 && Object.is(err, signal.reason)) return true;
+	return isAbortError(err);
+}
+
+
+//# sourceMappingURL=finish.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/plan-ranges.js
+// src/util/plan-ranges.ts
+/**
+* Lays out a sequence of contiguous, non-overlapping byte ranges over
+* `[0, totalSize)`. Every produced range is at most `chunkSize` bytes
+* long; the final range may be shorter if `totalSize` is not a multiple
+* of `chunkSize`.
+*
+* Replaces three near-identical hand-rolled loops in
+* `upload/large.ts`, `copy/large.ts`, and `download/parallel.ts`.
+*
+* @param totalSize - Total number of bytes to cover.
+* @param chunkSize - Target size of each range in bytes (last range may be smaller).
+*
+* @returns Ordered, non-overlapping range plans. Empty array when `totalSize === 0`.
+*/
+function planRanges(totalSize, chunkSize) {
+	const plans = [];
+	let offset = 0;
+	let index = 0;
+	while (offset < totalSize) {
+		const length = Math.min(chunkSize, totalSize - offset);
+		const end = offset + length - 1;
+		plans.push({
+			partNumber: index + 1,
+			index,
+			offset,
+			length,
+			start: offset,
+			end
+		});
+		offset += length;
+		index++;
+	}
+	return plans;
+}
+/**
+* Format an HTTP `Range:` request-header value covering the given
+* inclusive byte offsets. Centralises the `bytes=<start>-<end>` template
+* so the upload, copy, and download paths agree on syntax.
+*
+* @param start - Inclusive starting byte.
+* @param end - Inclusive ending byte.
+*
+* @returns The header value (e.g. `'bytes=0-99'`).
+*/
+function byteRangeHeader(start, end) {
+	return `bytes=${start}-${end}`;
+}
+
+
+//# sourceMappingURL=plan-ranges.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/copy/large.js
+
+
+
+
+
+
+
+
+
+// src/copy/large.ts
+/**
+* Performs a server-side copy of a file using the multipart `b2_copy_part` protocol.
+* The source bytes never traverse the client; B2 copies each range internally.
+*
+* Falls back to a single `copyFile` call when the source fits in one part.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state (used to resolve API URL, recommended part size).
+* @param options - Copy parameters including source, destination, and concurrency.
+*
+* @returns The resulting destination {@link FileVersion}.
+*/
+async function copyLargeFile(raw, accountInfo, options) {
+	options.signal?.throwIfAborted();
+	const recommendedPartSize = accountInfo.getRecommendedPartSize();
+	const minPartSize = accountInfo.getAbsoluteMinimumPartSize();
+	const partSize = Math.max(options.partSize ?? recommendedPartSize, minPartSize);
+	const concurrency = options.concurrency ?? 4;
+	const sourceInfo = await raw.getFileInfo(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { fileId: options.sourceFileId });
+	const totalSize = sourceInfo.contentLength;
+	if (totalSize <= partSize) {
+		options.signal?.throwIfAborted();
+		const replaceMetadata = options.contentType !== void 0 || options.fileInfo !== void 0;
+		return raw.copyFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
+			sourceFileId: options.sourceFileId,
+			fileName: options.fileName,
+			...options.destinationBucketId !== void 0 ? { destinationBucketId: options.destinationBucketId } : {},
+			...replaceMetadata ? {
+				metadataDirective: MetadataDirective.Replace,
+				contentType: options.contentType ?? sourceInfo.contentType ?? "b2/x-auto",
+				fileInfo: options.fileInfo ?? {}
+			} : {},
+			...options.destinationServerSideEncryption !== void 0 ? { destinationServerSideEncryption: options.destinationServerSideEncryption } : {},
+			...options.sourceServerSideEncryption !== void 0 ? { sourceServerSideEncryption: options.sourceServerSideEncryption } : {}
+		}, options.signal !== void 0 ? { signal: options.signal } : void 0);
+	}
+	const destBucketId = options.destinationBucketId ?? sourceInfo.bucketId;
+	const ranges = planRanges(totalSize, partSize);
+	const partSha1s = new Array(ranges.length);
+	const sem = new Semaphore(concurrency);
+	const abortScope = createAbortScope(options.signal);
+	let largeFileId;
+	try {
+		abortScope.signal.throwIfAborted();
+		const startPromise = raw.startLargeFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
+			bucketId: destBucketId,
+			fileName: options.fileName,
+			contentType: options.contentType ?? sourceInfo.contentType ?? "b2/x-auto",
+			fileInfo: options.fileInfo ?? {},
+			...options.destinationServerSideEncryption !== void 0 ? { serverSideEncryption: options.destinationServerSideEncryption } : {}
+		}, { signal: abortScope.signal });
+		try {
+			largeFileId = (await raceWithAbort(startPromise, abortScope.signal)).fileId;
+		} catch (err) {
+			if (abortScope.signal.aborted) cancelLargeFileAfterStart(startPromise, raw, accountInfo, options.onCleanupFailure);
+			throw err;
+		}
+		const startedLargeFileId = largeFileId;
+		if (startedLargeFileId === void 0) throw new Error("copyLargeFile: start did not return a large file ID.");
+		const tasks = ranges.map(async (range) => {
+			await sem.acquire();
+			try {
+				abortScope.signal.throwIfAborted();
+				const copyPromise = raw.copyPart(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
+					sourceFileId: options.sourceFileId,
+					largeFileId: fileId(startedLargeFileId),
+					partNumber: range.partNumber,
+					range: byteRangeHeader(range.start, range.end),
+					...options.sourceServerSideEncryption !== void 0 ? { sourceServerSideEncryption: options.sourceServerSideEncryption } : {},
+					...options.destinationServerSideEncryption !== void 0 ? { destinationServerSideEncryption: options.destinationServerSideEncryption } : {}
+				}, { signal: abortScope.signal });
+				const resp = await raceWithAbort(copyPromise, abortScope.signal);
+				partSha1s[range.partNumber - 1] = resp.contentSha1;
+			} catch (err) {
+				abortScope.abort(err);
+				throw err;
+			} finally {
+				sem.release();
+			}
+		});
+		throwRejectedOrAbortReason(await Promise.allSettled(tasks), abortScope);
+		return await finishLargeFileWithAbortReconciliation(raw, accountInfo, {
+			fileId: startedLargeFileId,
+			bucketId: destBucketId,
+			fileName: options.fileName,
+			partSha1s,
+			signal: abortScope.signal
+		});
+	} catch (err) {
+		abortScope.abort(err);
+		if (largeFileId === void 0) throw err;
+		return await cleanupAfterLargeFileError(err, raw, accountInfo, {
+			fileId: largeFileId,
+			bucketId: destBucketId,
+			fileName: options.fileName,
+			signal: options.signal,
+			onCleanupFailure: options.onCleanupFailure
+		});
+	} finally {
+		abortScope.dispose();
+	}
+}
+function cancelLargeFileAfterStart(started, raw, accountInfo, onCleanupFailure) {
+	started.then((resp) => cancelLargeFileBestEffort(raw, accountInfo, resp.fileId, onCleanupFailure === void 0 ? void 0 : { onCleanupFailure })).catch(() => {});
+}
+
+
+//# sourceMappingURL=large.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/text-codec.js
+// src/util/text-codec.ts
+/**
+* Shared UTF-8 codec singletons.
+*
+* Every byte boundary in this SDK is UTF-8: JSON request and response bodies,
+* webhook payloads, simulator stream chunks, and B2 percent-encoding inputs.
+* Allocating a fresh `TextEncoder` / `TextDecoder` per call is wasteful and
+* makes the encoding assumption invisible. Importing these constants makes
+* "we use UTF-8" explicit at every call site and avoids the per-call
+* allocation entirely.
+*
+* Both classes are spec-defined as stateless across encode / decode calls,
+* so a process-wide singleton is safe.
+*
+* @packageDocumentation
+*/
+/**
+* Process-wide UTF-8 `TextEncoder`. Use this instead of
+* `new TextEncoder()` for any string → bytes conversion in the SDK.
+*/
+var utf8Encoder = new TextEncoder();
+/**
+* Process-wide UTF-8 `TextDecoder`. Use this instead of
+* `new TextDecoder()` for any bytes → string conversion in the SDK.
+*/
+var utf8Decoder = new TextDecoder();
+
+
+//# sourceMappingURL=text-codec.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/raw/encoding.js
+
+// src/raw/encoding.ts
+/**
+* Characters that B2 treats as safe (not percent-encoded) in file names.
+*
+* Per the B2 docs, everything except `a-z A-Z 0-9 - . _ ~ / ! $ & ' ( ) * + , ; = : @`
+* must be percent-encoded using UTF-8 byte values.
+*/
+var SAFE_CHARS = new Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~!$&'()*+,;=:@/".split(""));
+var FILE_INFO_VALUE_SAFE_CHARS = new Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~".split(""));
+function encodeWithSafeChars(value, safeChars) {
+	const encoded = [];
+	for (const char of value) if (safeChars.has(char)) encoded.push(char);
+	else {
+		const bytes = utf8Encoder.encode(char);
+		for (const byte of bytes) encoded.push(`%${byte.toString(16).toUpperCase().padStart(2, "0")}`);
+	}
+	return encoded.join("");
+}
+/**
+* Percent-encodes a file name using the B2-specific encoding rules.
+*
+* Unlike standard `encodeURIComponent`, B2 keeps `/` and several other
+* characters unencoded while encoding all other non-ASCII and special
+* characters as uppercase percent-encoded UTF-8 bytes.
+*
+* @param name - The raw (unencoded) file name.
+*
+* @returns The percent-encoded file name suitable for `X-Bz-File-Name` headers.
+*/
+function encoding_encodeFileName(name) {
+	return encodeWithSafeChars(name, SAFE_CHARS);
+}
+/**
+* Percent-encodes a file-info value using the stricter B2 metadata value rules.
+*
+* File-info values must be decoded by B2 before storage. Live B2 rejects comma
+* and other RFC punctuation when left raw in these values, so only RFC 3986
+* unreserved characters are passed through.
+*
+* @param value - The raw (unencoded) file-info value.
+*
+* @returns The percent-encoded value suitable for `X-Bz-Info-*` header values.
+*/
+function encodeFileInfoValue(value) {
+	return encodeWithSafeChars(value, FILE_INFO_VALUE_SAFE_CHARS);
+}
+/**
+* Decodes a B2 percent-encoded file name back to a plain string.
+*
+* B2 percent-encoding is compatible with standard `decodeURIComponent`,
+* so this is a thin wrapper.
+*
+* @param encoded - The percent-encoded file name from B2.
+*
+* @returns The decoded file name.
+*/
+function decodeFileName(encoded) {
+	return decodeURIComponent(encoded);
+}
+/**
+* Converts a file-info map into `X-Bz-Info-*` HTTP headers.
+*
+* Keys use B2 file-name encoding. Values use stricter B2 file-info value
+* encoding so punctuation such as commas is percent-encoded before B2 decodes
+* and validates stored metadata.
+*
+* @param fileInfo - Key/value pairs to attach as custom file info, or `undefined`.
+*
+* @returns A record of header name/value pairs (empty if `fileInfo` is `undefined`).
+*/
+function buildFileInfoHeaders(fileInfo) {
+	if (!fileInfo) return {};
+	const headers = {};
+	for (const [key, value] of Object.entries(fileInfo)) headers[`X-Bz-Info-${encoding_encodeFileName(key)}`] = encodeFileInfoValue(value);
+	return headers;
+}
+/**
+* Extracts custom file-info key/value pairs from B2 response headers.
+*
+* Scans for headers prefixed with `x-bz-info-` and decodes both the
+* key suffix and value using {@link decodeFileName}.
+*
+* @param headers - The HTTP response headers from a B2 download or file-info call.
+*
+* @returns A record of decoded file-info key/value pairs.
+*/
+function parseFileInfoHeaders(headers) {
+	const info = {};
+	headers.forEach((value, key) => {
+		const lower = key.toLowerCase();
+		if (lower.startsWith("x-bz-info-")) {
+			const infoKey = decodeFileName(lower.slice(10));
+			info[infoKey] = decodeFileName(value);
+		}
+	});
+	return info;
+}
+
+
+//# sourceMappingURL=encoding.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/progress.js
+/**
+* Accumulates byte and part counts and emits {@link ProgressEvent}s to a listener.
+*
+* Internal building block. The SDK wires one of these inside every
+* transfer that accepts an `onProgress` option; users supply the
+* listener callback, not the tracker. Exported only so SDK source
+* modules can import it; not re-exported through any subpath.
+*
+* @internal
+*/
+var ProgressTracker = class {
+	listener;
+	totalBytes;
+	totalParts;
+	/** Running total of bytes transferred. */
+	bytesTransferred = 0;
+	/** Running count of completed parts. */
+	partsCompleted = 0;
+	/** Timestamp when tracking began. */
+	startTime;
+	/** Minimum milliseconds between byte-only emissions. */
+	minIntervalMs;
+	/** Timestamp of the most recent emitted snapshot. */
+	lastEmitTime = null;
+	/** Timer scheduled for a coalesced byte-only emission. */
+	pendingEmitTimer;
+	/** Listener error captured from a detached timer callback. */
+	listenerError;
+	/**
+	* Creates a new ProgressTracker.
+	* @param listener - Callback to receive progress events, or undefined to disable.
+	* @param totalBytes - Expected total bytes, or null if unknown.
+	* @param totalParts - Expected total parts, or null if not a multipart transfer.
+	* @param options - Optional emission controls.
+	*/
+	constructor(listener, totalBytes, totalParts, options = {}) {
+		this.listener = listener;
+		this.totalBytes = totalBytes;
+		this.totalParts = totalParts;
+		this.startTime = Date.now();
+		this.minIntervalMs = Math.max(0, options.minIntervalMs ?? 100);
+	}
+	/**
+	* Record that additional bytes have been transferred and schedule listener notification.
+	* @param count - The number of additional bytes that were transferred.
+	*/
+	addBytes(count) {
+		this.throwPendingListenerError();
+		this.bytesTransferred += count;
+		this.emitThrottled();
+	}
+	/** Record that a multipart part has completed and notify the listener. */
+	completePart() {
+		this.throwPendingListenerError();
+		this.flushPendingEmit();
+		this.partsCompleted++;
+		this.emitNow();
+	}
+	/** Cancel any pending coalesced progress emission. */
+	dispose() {
+		this.clearPendingEmit();
+		this.listenerError = void 0;
+	}
+	emitThrottled() {
+		if (this.listener === void 0) return;
+		if (this.minIntervalMs === 0) {
+			this.emitNow();
+			return;
+		}
+		const now = Date.now();
+		if (this.lastEmitTime === null || now - this.lastEmitTime >= this.minIntervalMs) {
+			this.emitNow(now);
+			return;
+		}
+		if (this.pendingEmitTimer !== void 0) return;
+		const delay = Math.max(0, this.minIntervalMs - (now - this.lastEmitTime));
+		this.pendingEmitTimer = setTimeout(() => {
+			this.pendingEmitTimer = void 0;
+			try {
+				this.emitNow();
+			} catch (err) {
+				this.listenerError = err;
+			}
+		}, delay);
+		this.pendingEmitTimer.unref?.();
+	}
+	flushPendingEmit() {
+		if (this.pendingEmitTimer !== void 0) this.emitNow();
+	}
+	clearPendingEmit() {
+		if (this.pendingEmitTimer === void 0) return;
+		clearTimeout(this.pendingEmitTimer);
+		this.pendingEmitTimer = void 0;
+	}
+	emitNow(now = Date.now()) {
+		this.clearPendingEmit();
+		this.lastEmitTime = now;
+		this.emit();
+	}
+	throwPendingListenerError() {
+		if (this.listenerError === void 0) return;
+		const err = this.listenerError;
+		this.listenerError = void 0;
+		throw err;
+	}
+	/** Emit the current progress snapshot to the listener, if one is registered. */
+	emit() {
+		this.listener?.({
+			bytesTransferred: this.bytesTransferred,
+			totalBytes: this.totalBytes,
+			partsCompleted: this.partsCompleted,
+			totalParts: this.totalParts,
+			elapsedMs: Date.now() - this.startTime
+		});
+	}
+};
+
+
+//# sourceMappingURL=progress.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/download.js
+// src/types/download.ts
+/** HTTP response header names returned by B2 download endpoints. */
+var DownloadHeaderName = {
+	/** Header carrying the response content disposition. */
+	ContentDisposition: "Content-Disposition",
+	/** Header carrying the response content language. */
+	ContentLanguage: "Content-Language",
+	/** Header carrying the response content encoding. */
+	ContentEncoding: "Content-Encoding",
+	/** Header carrying the response content type. */
+	ContentType: "Content-Type",
+	/** Header carrying the response cache policy. */
+	CacheControl: "Cache-Control",
+	/** Header carrying the response expiration time. */
+	Expires: "Expires",
+	/** Header carrying the byte range returned for partial downloads. */
+	ContentRange: "Content-Range",
+	/** Header carrying the response content length. */
+	ContentLength: "Content-Length",
+	/** Header carrying the B2 SHA-1 metadata value. */
+	ContentSha1: "X-Bz-Content-Sha1",
+	/** Header carrying the downloaded file version ID. */
+	FileId: "X-Bz-File-Id",
+	/** Header carrying the URL-encoded downloaded file name. */
+	FileName: "X-Bz-File-Name",
+	/** Header carrying the file upload timestamp. */
+	UploadTimestamp: "X-Bz-Upload-Timestamp",
+	/** Header carrying the B2-managed server-side encryption algorithm. */
+	ServerSideEncryption: "X-Bz-Server-Side-Encryption",
+	/** Header carrying the SSE-C algorithm echo. */
+	ServerSideEncryptionCustomerAlgorithm: "X-Bz-Server-Side-Encryption-Customer-Algorithm",
+	/** Header carrying the SSE-C customer-key MD5 echo. */
+	ServerSideEncryptionCustomerKeyMd5: "X-Bz-Server-Side-Encryption-Customer-Key-Md5",
+	/** Header carrying the Object Lock retention mode. */
+	FileRetentionMode: "X-Bz-File-Retention-Mode",
+	/** Header carrying the Object Lock retain-until timestamp. */
+	FileRetentionRetainUntilTimestamp: "X-Bz-File-Retention-Retain-Until-Timestamp",
+	/** Header carrying the Object Lock legal-hold value. */
+	FileLegalHold: "X-Bz-File-Legal-Hold",
+	/** Header carrying names of metadata headers hidden by missing capabilities. */
+	ClientUnauthorizedToRead: "X-Bz-Client-Unauthorized-To-Read"
+};
+/** Documented download metadata markers B2 may hide when the caller lacks read capabilities. */
+var DownloadClientUnauthorizedToReadMarker = {
+	/** B2-managed encryption metadata is hidden. */
+	ServerSideEncryption: DownloadHeaderName.ServerSideEncryption,
+	/** SSE-C algorithm metadata is hidden. */
+	ServerSideEncryptionCustomerAlgorithm: DownloadHeaderName.ServerSideEncryptionCustomerAlgorithm,
+	/** SSE-C customer-key MD5 metadata is hidden. */
+	ServerSideEncryptionCustomerKeyMd5: DownloadHeaderName.ServerSideEncryptionCustomerKeyMd5,
+	/** Object Lock retention mode metadata is hidden. */
+	FileRetentionMode: DownloadHeaderName.FileRetentionMode,
+	/** Object Lock retain-until timestamp metadata is hidden. */
+	FileRetentionRetainUntilTimestamp: DownloadHeaderName.FileRetentionRetainUntilTimestamp,
+	/** Object Lock legal-hold metadata is hidden. */
+	FileLegalHold: DownloadHeaderName.FileLegalHold
+};
+
+
+//# sourceMappingURL=download.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/encryption.js
+
+// src/types/encryption.ts
 /** Named constants for the supported server-side encryption algorithms. */
 var EncryptionAlgorithm = { 
 /** AES with a 256-bit key. The only algorithm B2 currently supports. */
@@ -33355,1230 +34550,11 @@ function getRandomValues(bytes) {
 	}
 	throw new Error("EncryptionKey.generate requires crypto.getRandomValues.");
 }
-//#endregion
 
 
 //# sourceMappingURL=encryption.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/retry.js
-
-
-
-//#region src/upload/retry.ts
-var freshUrlRetryOverride = { maxRetries: 0 };
-/**
-* Resolves the public default for `retryResponseBodyFailures`. Replaying an
-* unreadable success response body is opt-in for every upload mode; upload
-* POST connection failures retry by default with a fresh URL.
-*
-* @param value - Caller-provided override, if any.
-*
-* @returns The boolean value passed to the upload retry helper.
-*/
-function resolveRetryResponseBodyFailures(value) {
-	return value ?? false;
-}
-/**
-* Resolves the public default for `retryUploadConnectionFaults`. Connection
-* faults retry by default; false disables only single-file POST connection
-* retries, leaving multipart and upload-URL acquisition retries unchanged.
-*
-* @param value - Caller-provided override, if any.
-*
-* @returns The boolean value passed to the upload retry helper.
-*/
-function resolveRetryUploadConnectionFaults(value) {
-	return value ?? true;
-}
-/**
-* Fetches a small-file upload URL, bypassing the pool.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param bucketId - Bucket to upload into.
-* @param signal - Optional abort signal for the fresh URL request.
-*
-* @returns A fresh upload URL entry.
-*/
-async function fetchFreshUploadUrl(raw, accountInfo, bucketId, signal) {
-	const resp = await raw.getUploadUrl(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { bucketId }, {
-		...signal !== void 0 ? { signal } : {},
-		retry: freshUrlRetryOverride
-	});
-	return {
-		uploadUrl: resp.uploadUrl,
-		authorizationToken: resp.authorizationToken
-	};
-}
-/**
-* Fetches a large-file part upload URL, bypassing the pool.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param fileId - Large file to upload a part into.
-* @param signal - Optional abort signal for the fresh URL request.
-*
-* @returns A fresh part upload URL entry.
-*/
-async function fetchFreshPartUploadUrl(raw, accountInfo, fileId, signal) {
-	const resp = await raw.getUploadPartUrl(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { fileId }, {
-		...signal !== void 0 ? { signal } : {},
-		retry: freshUrlRetryOverride
-	});
-	return {
-		uploadUrl: resp.uploadUrl,
-		authorizationToken: resp.authorizationToken
-	};
-}
-function uploadPartEncryption(encryption) {
-	return encryption?.mode === EncryptionMode.SseC ? encryption : void 0;
-}
-/**
-* Uploads one multipart part with fresh-URL retry.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param fileId - Large file to upload a part into.
-* @param options - Part upload parameters and retry settings.
-*
-* @returns The uploaded part response.
-*/
-function uploadPartWithFreshUrl(raw, accountInfo, fileId, options) {
-	return withFreshUploadUrlRetry({
-		fileName: options.fileName,
-		partNumber: options.partNumber,
-		retry: options.retry,
-		signal: options.signal,
-		onUploadRetry: options.onUploadRetry,
-		retryResponseBodyFailures: options.retryResponseBodyFailures,
-		retryUploadConnectionFaults: options.retryUploadConnectionFaults,
-		checkout: () => accountInfo.checkoutPartUploadUrl(fileId),
-		fetchFresh: () => fetchFreshPartUploadUrl(raw, accountInfo, fileId, options.signal),
-		returnEntry: (entry) => accountInfo.returnPartUploadUrl(fileId, entry),
-		evictEntry: (entry) => accountInfo.evictPartUploadUrl(fileId, entry),
-		upload: (entry) => {
-			const serverSideEncryption = uploadPartEncryption(options.serverSideEncryption);
-			return raw.uploadPart(entry.uploadUrl, {
-				authorization: entry.authorizationToken,
-				partNumber: options.partNumber,
-				contentLength: options.contentLength,
-				contentSha1: options.contentSha1,
-				...serverSideEncryption !== void 0 ? { serverSideEncryption } : {}
-			}, options.data, {
-				...options.signal !== void 0 ? { signal: options.signal } : {},
-				...options.retry !== void 0 ? { retry: options.retry } : {}
-			});
-		}
-	});
-}
-/**
-* Runs an upload operation with B2's documented retry flow: evict the failed
-* upload URL, back off, fetch a fresh upload URL, and retry there.
-*
-* A repeated single-file POST can create a duplicate file version; a repeated
-* multipart POST replaces the same part number. Unreadable success response
-* bodies remain opt-in with `retryResponseBodyFailures: true` for both modes.
-*
-* @param options - URL checkout, upload, eviction, and retry callbacks.
-*
-* @returns The successful upload result.
-*/
-async function withFreshUploadUrlRetry(options) {
-	const retryOptions = {
-		...DEFAULT_RETRY_OPTIONS,
-		...options.retry
-	};
-	for (let attempt = 0; attempt <= retryOptions.maxRetries; attempt++) {
-		let uploadEntry;
-		let uploadInProgress = false;
-		try {
-			options.signal?.throwIfAborted();
-			uploadEntry = attempt === 0 ? options.checkout() ?? await options.fetchFresh() : await options.fetchFresh();
-			uploadInProgress = true;
-			const result = await options.upload(uploadEntry);
-			uploadInProgress = false;
-			options.returnEntry(uploadEntry);
-			return result;
-		} catch (err) {
-			const retryError = normalizeUploadRetryError(err, options);
-			if (uploadEntry !== void 0) {
-				if (isUploadRateLimitError(retryError)) options.returnEntry(uploadEntry);
-				else options.evictEntry(uploadEntry);
-			}
-			if (options.signal?.aborted) throw err;
-			if (isUploadRateLimitError(retryError) && uploadEntry !== void 0) throw retryError;
-			if (!isUploadRetryable(retryError, options, uploadInProgress && options.partNumber === null) || attempt === retryOptions.maxRetries) throw retryError;
-			const retryAttempt = attempt + 1;
-			const retryAfter = retryError instanceof B2Error ? retryError.retryAfter : void 0;
-			const delayMs = computeBackoff(attempt, retryOptions, retryAfter);
-			notifyUploadRetry(options, {
-				fileName: options.fileName,
-				partNumber: options.partNumber,
-				attempt: retryAttempt,
-				maxRetries: retryOptions.maxRetries,
-				delayMs,
-				error: retryError
-			});
-			await sleep(delayMs, options.signal);
-		}
-	}
-	/* v8 ignore next -- defensive return-path guard. */
-	throw new NetworkError("Upload retry budget exhausted");
-}
-function notifyUploadRetry(options, event) {
-	try {
-		options.onUploadRetry?.(event);
-	} catch {}
-}
-function isUploadRetryable(err, options, singleFilePostFault) {
-	if (err instanceof NetworkError) {
-		if (err.cause instanceof B2SsrfError) return false;
-		if (err.cause instanceof UploadResponseBodyError) return options.retryResponseBodyFailures;
-		return !singleFilePostFault || options.retryUploadConnectionFaults;
-	}
-	if (err instanceof BadAuthTokenError) return true;
-	if (isUploadUrlInvalidationError(err)) return true;
-	return err instanceof B2Error && err.retryable;
-}
-function isUploadRateLimitError(err) {
-	return err instanceof B2Error && err.status === 429;
-}
-function normalizeUploadRetryError(err, options) {
-	if (err instanceof B2Error || err instanceof NetworkError) return err;
-	if (err instanceof UploadResponseBodyError) {
-		if (!options.retryResponseBodyFailures) return err;
-		return new NetworkError(err.message, err);
-	}
-	if (err instanceof DOMException && err.name === "AbortError") return err;
-	if (err instanceof TypeError || err instanceof SyntaxError || err instanceof DOMException) {
-		const message = err instanceof Error ? err.message : "Upload response read failed";
-		return new NetworkError(message, err);
-	}
-	return err;
-}
-function isUploadUrlInvalidationError(err) {
-	if (err instanceof BadUploadUrlError) return true;
-	return err instanceof BadRequestError && /upload url/i.test(err.message);
-}
-//#endregion
-
-
-//# sourceMappingURL=retry.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/paginator.js
-//#region src/util/paginator.ts
-function isPrimitiveCursor(cursor) {
-	return cursor === null || typeof cursor !== "object" && typeof cursor !== "function";
-}
-/**
-* Async-iterates one page at a time. Stops when `fetcher` returns
-* `nextCursor: undefined` or a primitive cursor that is identical to the
-* cursor just used, which prevents non-advancing server cursors from looping
-* forever.
-*
-* @typeParam Page - The per-page response shape.
-* @typeParam Cursor - The cursor type used to request the next page.
-*
-* @param fetcher - Function that fetches one page given the current cursor.
-* @param signal - Optional abort signal. Checked before each fetch.
-*
-* @returns An async iterable of pages.
-*
-* @throws DOMException When `signal` is aborted between fetches.
-*
-* @example
-* ```ts
-* for await (const page of paginatePages(
-*   async (cursor) => {
-*     const resp = await bucket.listFileNames({ startFileName: cursor })
-*     return { page: resp, nextCursor: resp.nextFileName ?? undefined }
-*   },
-*   abortSignal,
-* )) {
-*   for (const file of page.files) { ... }
-* }
-* ```
-*/
-async function* paginatePages(fetcher, signal) {
-	let cursor;
-	while (true) {
-		signal?.throwIfAborted();
-		const { page, nextCursor } = await fetcher(cursor);
-		yield page;
-		if (nextCursor === void 0) return;
-		if (cursor !== void 0 && isPrimitiveCursor(cursor) && isPrimitiveCursor(nextCursor) && Object.is(nextCursor, cursor)) return;
-		cursor = nextCursor;
-	}
-}
-/**
-* Async-iterates items by flattening pages. The `extractItems` function
-* pulls the relevant array out of each page (e.g. `page.files`,
-* `page.keys`, `page.parts`). Each item is yielded individually so the
-* caller can `for await (const item of paginator)` rather than nest loops.
-*
-* Aborts between **pages**, not between items: if `signal` is aborted while
-* the caller is processing the items of page N, the iterator will still
-* yield all of page N's remaining items before checking the signal before
-* fetching page N+1.
-*
-* @typeParam Page - The per-page response shape.
-* @typeParam Cursor - The cursor type used to request the next page.
-* @typeParam Item - The item type the caller wants to iterate.
-*
-* @param fetcher - Function that fetches one page given the current cursor.
-* @param extractItems - Pulls the iterable items out of a page.
-* @param signal - Optional abort signal. Checked before each fetch.
-*
-* @returns An async iterable of individual items.
-*
-* @throws DOMException When `signal` is aborted between fetches.
-*/
-async function* paginateItems(fetcher, extractItems, signal) {
-	for await (const page of paginatePages(fetcher, signal)) yield* extractItems(page);
-}
-//#endregion
-
-
-//# sourceMappingURL=paginator.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/file.js
-//#region src/types/file.ts
-/**
-* Named constants for the action that created a file version.
-*
-* @example
-* ```ts
-* if (file.action === FileAction.Hide) { ... }
-* ```
-*/
-var FileAction = {
-	/** Large file upload started but not yet finished. */
-	Start: "start",
-	/** Normal upload (small or finished large file). */
-	Upload: "upload",
-	/** Hide marker (soft delete). */
-	Hide: "hide",
-	/** Virtual folder marker. */
-	Folder: "folder",
-	/** Created via server-side copy. */
-	Copy: "copy"
-};
-/** MIME type B2 returns for hide-marker rows in `b2_list_file_versions`. */
-var HIDE_MARKER_CONTENT_TYPE = "application/x-bz-hide-marker";
-/**
-* Named constants for how metadata is handled during a file copy.
-*
-* @example
-* ```ts
-* await bucket.copyFile({ ..., metadataDirective: MetadataDirective.Replace })
-* ```
-*/
-var MetadataDirective = {
-	/** Preserve the source file's contentType and fileInfo. */
-	Copy: "COPY",
-	/** Use the values provided in the copy request. */
-	Replace: "REPLACE"
-};
-//#endregion
-
-
-//# sourceMappingURL=file.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/concurrency.js
-//#region src/upload/concurrency.ts
-/**
-* Bounded concurrency primitive.
-*
-* Limits the number of concurrent operations to a fixed maximum. Callers
-* {@link acquire} a slot before starting work and {@link release} it when done.
-* If all slots are taken, `acquire` returns a promise that resolves when a slot
-* becomes available.
-*/
-var Semaphore = class {
-	limit;
-	current = 0;
-	queue = [];
-	/**
-	* @param limit - Maximum number of concurrent acquisitions. Must be a
-	*   positive integer; values `<= 0` would create a semaphore that
-	*   never lets anything through (all `acquire()` calls would queue
-	*   forever), so the constructor throws fast instead.
-	*
-	* @throws `RangeError` when `limit` is not a positive integer.
-	*/
-	constructor(limit) {
-		this.limit = limit;
-		if (!Number.isInteger(limit) || limit <= 0) throw new RangeError(`Semaphore limit must be a positive integer; received ${limit}. A non-positive limit produces a deadlocked semaphore — fail fast at construction instead.`);
-	}
-	/**
-	* Acquires a slot, waiting if the limit has been reached.
-	* @returns A promise that resolves when a slot is available.
-	*/
-	async acquire() {
-		if (this.current < this.limit) {
-			this.current++;
-			return;
-		}
-		return new Promise((resolve) => {
-			this.queue.push(resolve);
-		});
-	}
-	/** Releases a slot, unblocking the next queued caller if any. */
-	release() {
-		const next = this.queue.shift();
-		if (next) next();
-		else this.current--;
-	}
-	/**
-	* Number of slots currently available.
-	*
-	* @returns The count of free concurrency slots.
-	*/
-	get available() {
-		return this.limit - this.current;
-	}
-};
-/**
-* Maps over an array with bounded concurrency.
-*
-* @param items - Input items to process.
-* @param concurrency - Maximum number of items processed in parallel.
-* @param fn - Async function applied to each item.
-*
-* @returns Results in the same order as the input items.
-*/
-async function mapConcurrent(items, concurrency, fn) {
-	const sem = new Semaphore(concurrency);
-	const results = new Array(items.length);
-	const tasks = items.map(async (item, i) => {
-		await sem.acquire();
-		try {
-			results[i] = await fn(item, i);
-		} finally {
-			sem.release();
-		}
-	});
-	await Promise.all(tasks);
-	return results;
-}
-//#endregion
-
-
-//# sourceMappingURL=concurrency.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/abort-scope.js
-//#region src/upload/abort-scope.ts
-/**
-* Creates an abort scope linked to an optional upstream signal.
-* Task failures can abort the same scope so sibling tasks stop promptly.
-* @param upstream - Caller-provided abort signal, if any.
-*
-* @returns A linked abort scope.
-*/
-function createAbortScope(upstream) {
-	const controller = new AbortController();
-	let upstreamAbort;
-	const abort = (reason) => {
-		if (!controller.signal.aborted) controller.abort(reason);
-	};
-	if (upstream?.aborted === true) abort(upstream.reason);
-	else if (upstream !== void 0) {
-		upstreamAbort = () => abort(upstream.reason);
-		upstream.addEventListener("abort", upstreamAbort, { once: true });
-	}
-	return {
-		signal: controller.signal,
-		abort,
-		dispose() {
-			if (upstreamAbort !== void 0) upstream?.removeEventListener("abort", upstreamAbort);
-		}
-	};
-}
-/**
-* Throws the abort reason or first task rejection from a settled task set.
-* @param settled - Results from `Promise.allSettled`.
-* @param abortScope - Scope that coordinated the tasks.
-*
-* @throws The abort reason or first rejected task reason.
-*/
-function throwRejectedOrAbortReason(settled, abortScope) {
-	const rejected = settled.find((result) => result.status === "rejected");
-	if (rejected === void 0) return;
-	if (abortScope.signal.aborted && abortScope.signal.reason !== void 0) throw abortScope.signal.reason;
-	/* v8 ignore next -- Defensive fallback for unexpected task rejections outside the abort scope. */
-	throw rejected.reason;
-}
-//#endregion
-
-
-//# sourceMappingURL=abort-scope.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/best-effort.js
-//#region src/util/best-effort.ts
-/**
-* Runs an async cleanup operation and swallows any rejection.
-*
-* Used at error-handling boundaries (e.g. after a multipart upload fails,
-* when trying to `cancelLargeFile` on the orphaned upload). The primary
-* error is what the caller wants to see; a secondary failure during
-* cleanup must not shadow it.
-*
-* Naming the pattern instead of inlining a try/catch with an empty catch
-* makes the intent explicit at the call site: this is best-effort cleanup,
-* not a silent error swallow.
-*
-* @param fn - Cleanup async function. Its return value is ignored; any
-*   thrown error or rejected promise is caught and discarded.
-* @param onError - Optional observer called with the swallowed cleanup error.
-*
-* @returns A promise that always resolves, regardless of `fn`'s outcome.
-*
-* @example
-* ```ts
-* try {
-*   await uploadParts(...)
-* } catch (err) {
-*   await bestEffort(() =>
-*     raw.cancelLargeFile(apiUrl, authToken, { fileId: largeFileId }),
-*   )
-*   throw err
-* }
-* ```
-*/
-async function bestEffort(fn, onError) {
-	try {
-		await fn();
-	} catch (error) {
-		try {
-			onError?.(error);
-		} catch {}
-	}
-}
-//#endregion
-
-
-//# sourceMappingURL=best-effort.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/cancel.js
-
-
-//#region src/upload/cancel.ts
-/** Default wall-clock bound for best-effort cleanup calls after upload failure. */
-var DEFAULT_CLEANUP_TIMEOUT_MS = 3e4;
-var fallbackCleanupDisposers = /* @__PURE__ */ new WeakMap();
-/**
-* Cancels an unfinished large file on a best-effort basis. Used at every
-* error-handling boundary in the multipart upload, write-stream, and
-* server-side copy paths to roll back in-progress uploads without
-* letting a cancellation failure mask the underlying error the caller
-* is about to see.
-*
-* Centralising the call removes a five-line `bestEffort` block that
-* recurred at six sites with identical shape — the only thing that
-* changed was the captured `fileId` and the surrounding error trail.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state for the API URL + token.
-* @param fileId - The in-progress large file ID to cancel.
-* @param options - Optional request controls and cleanup-failure observer.
-*
-* @returns A promise that always resolves, regardless of the cancel
-*   call's outcome.
-*/
-async function cancelLargeFileBestEffort(raw, accountInfo, fileId, options) {
-	await bestEffort(async () => {
-		const requestOptions = cleanupRequestOptions(options?.signal);
-		await waitForCleanup(raw.cancelLargeFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { fileId }, requestOptions), requestOptions.signal);
-	}, (error) => options?.onCleanupFailure?.({
-		fileId,
-		error,
-		reason: "cancel-failed"
-	}));
-}
-/**
-* Returns cleanup request controls with a live timeout signal.
-*
-* @param signal - Caller-provided abort signal, if any.
-* @param timeoutMs - Maximum time to spend waiting for cleanup.
-*
-* @returns Request controls with a signal independent of an already-aborted caller signal.
-*/
-function cleanupRequestOptions(signal, timeoutMs = DEFAULT_CLEANUP_TIMEOUT_MS) {
-	return { signal: createCleanupSignal(signal, timeoutMs) };
-}
-function createCleanupSignal(signal, timeoutMs) {
-	if (typeof AbortSignal.timeout === "function") {
-		if (signal === void 0 || signal.aborted) return AbortSignal.timeout(timeoutMs);
-		if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
-	}
-	return createFallbackCleanupSignal(signal, timeoutMs);
-}
-function createFallbackCleanupSignal(signal, timeoutMs) {
-	const controller = new AbortController();
-	const timeout = setTimeout(() => {
-		abortFallbackCleanup(controller, cleanupTimeoutReason(), cleanup);
-	}, timeoutMs);
-	const onAbort = () => {
-		const reason = signal === void 0 ? cleanupDomException("Cleanup aborted", "AbortError") : cleanupAbortReason(signal);
-		abortFallbackCleanup(controller, reason, cleanup);
-	};
-	const cleanup = () => {
-		clearTimeout(timeout);
-		signal?.removeEventListener("abort", onAbort);
-		fallbackCleanupDisposers.delete(controller.signal);
-	};
-	fallbackCleanupDisposers.set(controller.signal, cleanup);
-	if (signal === void 0 || signal.aborted) return controller.signal;
-	signal.addEventListener("abort", onAbort, { once: true });
-	controller.signal.addEventListener("abort", cleanup, { once: true });
-	return controller.signal;
-}
-function abortFallbackCleanup(controller, reason, cleanup) {
-	if (!controller.signal.aborted) controller.abort(reason);
-	cleanup();
-}
-async function waitForCleanup(request, signal) {
-	if (signal.aborted) throw cleanupAbortReason(signal);
-	let removeAbortListener;
-	const aborted = new Promise((_resolve, reject) => {
-		const onAbort = () => reject(cleanupAbortReason(signal));
-		signal.addEventListener("abort", onAbort, { once: true });
-		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
-	});
-	try {
-		await Promise.race([request, aborted]);
-	} finally {
-		removeAbortListener?.();
-		fallbackCleanupDisposers.get(signal)?.();
-		request.catch(() => {});
-	}
-}
-function cleanupAbortReason(signal) {
-	return signal.reason ?? cleanupDomException("Cleanup aborted", "AbortError");
-}
-function cleanupTimeoutReason() {
-	return cleanupDomException("Cleanup timed out", "TimeoutError");
-}
-function cleanupDomException(message, name) {
-	if (typeof DOMException === "function") return new DOMException(message, name);
-	const error = new Error(message);
-	error.name = name;
-	return error;
-}
-/**
-* Emits an observable cleanup event when cancellation is deliberately skipped
-* because `b2_finish_large_file` may already have committed the file.
-* @param fileId - Large file whose final state is ambiguous.
-* @param error - Ambiguous finish error that will be thrown to the caller.
-* @param onCleanupFailure - Optional observer for cleanup-related events.
-*/
-function notifyAmbiguousLargeFileCleanupSkipped(fileId, error, onCleanupFailure) {
-	try {
-		onCleanupFailure?.({
-			fileId,
-			error,
-			reason: "finish-ambiguous"
-		});
-	} catch {}
-}
-/**
-* Adds high-level reconciliation metadata to an ambiguous finish response-body
-* error and notifies the cleanup observer that cancellation was skipped.
-*
-* @param err - Raw finish response-body error from the low-level client.
-* @param options - Large-file context used for reconciliation.
-*
-* @returns The enriched {@link FinishLargeFileResponseBodyError}.
-*/
-function handleAmbiguousFinishLargeFileResponseBodyError(err, options) {
-	const enriched = err.fileId === options.fileId && err.bucketId === options.bucketId && err.fileName === options.fileName ? err : new FinishLargeFileResponseBodyError(err.message, {
-		cause: err.cause ?? err,
-		fileId: options.fileId,
-		bucketId: options.bucketId,
-		fileName: options.fileName
-	});
-	notifyAmbiguousLargeFileCleanupSkipped(options.fileId, enriched, options.onCleanupFailure);
-	return enriched;
-}
-/**
-* Performs the shared large-file failure policy: ambiguous finish-body errors
-* are enriched and left uncancelled, while all pre-finish errors trigger
-* best-effort cancellation.
-*
-* @param err - Error from a multipart upload/copy/write-stream path.
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param context - Large file metadata used for cleanup and diagnostics.
-* @param options - Cleanup policy controls.
-*
-* @returns The error that should be surfaced to the caller.
-*/
-async function resolveLargeFileErrorAfterCleanup(err, raw, accountInfo, context, options = {}) {
-	if (err instanceof FinishLargeFileResponseBodyError) return handleAmbiguousFinishLargeFileResponseBodyError(err, context);
-	if (options.cancelOnError ?? true) await cancelLargeFileBestEffort(raw, accountInfo, context.fileId, {
-		...context.signal !== void 0 ? { signal: context.signal } : {},
-		...context.onCleanupFailure !== void 0 ? { onCleanupFailure: context.onCleanupFailure } : {}
-	});
-	return err;
-}
-/**
-* Throwing wrapper around {@link resolveLargeFileErrorAfterCleanup} for paths
-* that can surface the error directly.
-* @param err - Error from a multipart upload/copy/write-stream path.
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param context - Large file metadata used for cleanup and diagnostics.
-* @param options - Cleanup policy controls.
-*
-* @throws The resolved large-file error after cleanup policy is applied.
-*/
-async function cleanupAfterLargeFileError(err, raw, accountInfo, context, options) {
-	throw await resolveLargeFileErrorAfterCleanup(err, raw, accountInfo, context, options);
-}
-//#endregion
-
-
-//# sourceMappingURL=cancel.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/finish.js
-
-
-//#region src/upload/finish.ts
-/**
-* Calls `b2_finish_large_file` and classifies failures after dispatch that can
-* hide an already-committed file as ambiguous finish failures.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param context - Finish request data and reconciliation metadata.
-*
-* @returns The completed file version metadata.
-*/
-async function finishLargeFileWithAbortReconciliation(raw, accountInfo, context) {
-	context.signal?.throwIfAborted();
-	try {
-		return await raw.finishLargeFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
-			fileId: context.fileId,
-			partSha1Array: context.partSha1s
-		}, context.signal === void 0 && context.retry === void 0 ? void 0 : {
-			...context.signal !== void 0 ? { signal: context.signal } : {},
-			...context.retry !== void 0 ? { retry: context.retry } : {}
-		});
-	} catch (err) {
-		if (err instanceof FinishLargeFileResponseBodyError) throw finishLargeFileResponseBodyErrorWithContext(err, context);
-		if (isAmbiguousFinishDispatchFailure(err, context.signal)) throw new FinishLargeFileResponseBodyError("b2_finish_large_file failed after dispatch; final file state is ambiguous.", {
-			cause: err,
-			fileId: context.fileId,
-			bucketId: context.bucketId,
-			fileName: context.fileName
-		});
-		throw err;
-	}
-}
-function finishLargeFileResponseBodyErrorWithContext(err, context) {
-	if (err.fileId === context.fileId && err.bucketId === context.bucketId && err.fileName === context.fileName) return err;
-	return new FinishLargeFileResponseBodyError(err.message, {
-		cause: err.cause ?? err,
-		fileId: context.fileId,
-		bucketId: context.bucketId,
-		fileName: context.fileName
-	});
-}
-function isAmbiguousFinishDispatchFailure(err, signal) {
-	if (err instanceof NetworkError) return true;
-	if (isTimeoutError(err)) return true;
-	if (signal?.aborted !== true) return false;
-	if (signal.reason !== void 0 && Object.is(err, signal.reason)) return true;
-	return isAbortError(err);
-}
-//#endregion
-
-
-//# sourceMappingURL=finish.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/plan-ranges.js
-//#region src/util/plan-ranges.ts
-/**
-* Lays out a sequence of contiguous, non-overlapping byte ranges over
-* `[0, totalSize)`. Every produced range is at most `chunkSize` bytes
-* long; the final range may be shorter if `totalSize` is not a multiple
-* of `chunkSize`.
-*
-* Replaces three near-identical hand-rolled loops in
-* `upload/large.ts`, `copy/large.ts`, and `download/parallel.ts`.
-*
-* @param totalSize - Total number of bytes to cover.
-* @param chunkSize - Target size of each range in bytes (last range may be smaller).
-*
-* @returns Ordered, non-overlapping range plans. Empty array when `totalSize === 0`.
-*/
-function planRanges(totalSize, chunkSize) {
-	const plans = [];
-	let offset = 0;
-	let index = 0;
-	while (offset < totalSize) {
-		const length = Math.min(chunkSize, totalSize - offset);
-		const end = offset + length - 1;
-		plans.push({
-			partNumber: index + 1,
-			index,
-			offset,
-			length,
-			start: offset,
-			end
-		});
-		offset += length;
-		index++;
-	}
-	return plans;
-}
-/**
-* Format an HTTP `Range:` request-header value covering the given
-* inclusive byte offsets. Centralises the `bytes=<start>-<end>` template
-* so the upload, copy, and download paths agree on syntax.
-*
-* @param start - Inclusive starting byte.
-* @param end - Inclusive ending byte.
-*
-* @returns The header value (e.g. `'bytes=0-99'`).
-*/
-function byteRangeHeader(start, end) {
-	return `bytes=${start}-${end}`;
-}
-//#endregion
-
-
-//# sourceMappingURL=plan-ranges.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/copy/large.js
-
-
-
-
-
-
-
-
-
-//#region src/copy/large.ts
-/**
-* Performs a server-side copy of a file using the multipart `b2_copy_part` protocol.
-* The source bytes never traverse the client; B2 copies each range internally.
-*
-* Falls back to a single `copyFile` call when the source fits in one part.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state (used to resolve API URL, recommended part size).
-* @param options - Copy parameters including source, destination, and concurrency.
-*
-* @returns The resulting destination {@link FileVersion}.
-*/
-async function copyLargeFile(raw, accountInfo, options) {
-	options.signal?.throwIfAborted();
-	const recommendedPartSize = accountInfo.getRecommendedPartSize();
-	const minPartSize = accountInfo.getAbsoluteMinimumPartSize();
-	const partSize = Math.max(options.partSize ?? recommendedPartSize, minPartSize);
-	const concurrency = options.concurrency ?? 4;
-	const sourceInfo = await raw.getFileInfo(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { fileId: options.sourceFileId });
-	const totalSize = sourceInfo.contentLength;
-	if (totalSize <= partSize) {
-		options.signal?.throwIfAborted();
-		const replaceMetadata = options.contentType !== void 0 || options.fileInfo !== void 0;
-		return raw.copyFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
-			sourceFileId: options.sourceFileId,
-			fileName: options.fileName,
-			...options.destinationBucketId !== void 0 ? { destinationBucketId: options.destinationBucketId } : {},
-			...replaceMetadata ? {
-				metadataDirective: MetadataDirective.Replace,
-				contentType: options.contentType ?? sourceInfo.contentType ?? "b2/x-auto",
-				fileInfo: options.fileInfo ?? {}
-			} : {},
-			...options.destinationServerSideEncryption !== void 0 ? { destinationServerSideEncryption: options.destinationServerSideEncryption } : {},
-			...options.sourceServerSideEncryption !== void 0 ? { sourceServerSideEncryption: options.sourceServerSideEncryption } : {}
-		}, options.signal !== void 0 ? { signal: options.signal } : void 0);
-	}
-	const destBucketId = options.destinationBucketId ?? sourceInfo.bucketId;
-	const ranges = planRanges(totalSize, partSize);
-	const partSha1s = new Array(ranges.length);
-	const sem = new Semaphore(concurrency);
-	const abortScope = createAbortScope(options.signal);
-	let largeFileId;
-	try {
-		abortScope.signal.throwIfAborted();
-		const startPromise = raw.startLargeFile(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
-			bucketId: destBucketId,
-			fileName: options.fileName,
-			contentType: options.contentType ?? sourceInfo.contentType ?? "b2/x-auto",
-			fileInfo: options.fileInfo ?? {},
-			...options.destinationServerSideEncryption !== void 0 ? { serverSideEncryption: options.destinationServerSideEncryption } : {}
-		}, { signal: abortScope.signal });
-		try {
-			largeFileId = (await raceWithAbort(startPromise, abortScope.signal)).fileId;
-		} catch (err) {
-			if (abortScope.signal.aborted) cancelLargeFileAfterStart(startPromise, raw, accountInfo, options.onCleanupFailure);
-			throw err;
-		}
-		const startedLargeFileId = largeFileId;
-		if (startedLargeFileId === void 0) throw new Error("copyLargeFile: start did not return a large file ID.");
-		const tasks = ranges.map(async (range) => {
-			await sem.acquire();
-			try {
-				abortScope.signal.throwIfAborted();
-				const copyPromise = raw.copyPart(accountInfo.getApiUrl(), accountInfo.getAuthToken(), {
-					sourceFileId: options.sourceFileId,
-					largeFileId: fileId(startedLargeFileId),
-					partNumber: range.partNumber,
-					range: byteRangeHeader(range.start, range.end),
-					...options.sourceServerSideEncryption !== void 0 ? { sourceServerSideEncryption: options.sourceServerSideEncryption } : {},
-					...options.destinationServerSideEncryption !== void 0 ? { destinationServerSideEncryption: options.destinationServerSideEncryption } : {}
-				}, { signal: abortScope.signal });
-				const resp = await raceWithAbort(copyPromise, abortScope.signal);
-				partSha1s[range.partNumber - 1] = resp.contentSha1;
-			} catch (err) {
-				abortScope.abort(err);
-				throw err;
-			} finally {
-				sem.release();
-			}
-		});
-		throwRejectedOrAbortReason(await Promise.allSettled(tasks), abortScope);
-		return await finishLargeFileWithAbortReconciliation(raw, accountInfo, {
-			fileId: startedLargeFileId,
-			bucketId: destBucketId,
-			fileName: options.fileName,
-			partSha1s,
-			signal: abortScope.signal
-		});
-	} catch (err) {
-		abortScope.abort(err);
-		if (largeFileId === void 0) throw err;
-		return await cleanupAfterLargeFileError(err, raw, accountInfo, {
-			fileId: largeFileId,
-			bucketId: destBucketId,
-			fileName: options.fileName,
-			signal: options.signal,
-			onCleanupFailure: options.onCleanupFailure
-		});
-	} finally {
-		abortScope.dispose();
-	}
-}
-function cancelLargeFileAfterStart(started, raw, accountInfo, onCleanupFailure) {
-	started.then((resp) => cancelLargeFileBestEffort(raw, accountInfo, resp.fileId, onCleanupFailure === void 0 ? void 0 : { onCleanupFailure })).catch(() => {});
-}
-//#endregion
-
-
-//# sourceMappingURL=large.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/text-codec.js
-//#region src/util/text-codec.ts
-/**
-* Shared UTF-8 codec singletons.
-*
-* Every byte boundary in this SDK is UTF-8: JSON request and response bodies,
-* webhook payloads, simulator stream chunks, and B2 percent-encoding inputs.
-* Allocating a fresh `TextEncoder` / `TextDecoder` per call is wasteful and
-* makes the encoding assumption invisible. Importing these constants makes
-* "we use UTF-8" explicit at every call site and avoids the per-call
-* allocation entirely.
-*
-* Both classes are spec-defined as stateless across encode / decode calls,
-* so a process-wide singleton is safe.
-*
-* @packageDocumentation
-*/
-/**
-* Process-wide UTF-8 `TextEncoder`. Use this instead of
-* `new TextEncoder()` for any string → bytes conversion in the SDK.
-*/
-var utf8Encoder = new TextEncoder();
-/**
-* Process-wide UTF-8 `TextDecoder`. Use this instead of
-* `new TextDecoder()` for any bytes → string conversion in the SDK.
-*/
-var utf8Decoder = new TextDecoder();
-//#endregion
-
-
-//# sourceMappingURL=text-codec.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/raw/encoding.js
-
-//#region src/raw/encoding.ts
-/**
-* Characters that B2 treats as safe (not percent-encoded) in file names.
-*
-* Per the B2 docs, everything except `a-z A-Z 0-9 - . _ ~ / ! $ & ' ( ) * + , ; = : @`
-* must be percent-encoded using UTF-8 byte values.
-*/
-var SAFE_CHARS = new Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~!$&'()*+,;=:@/".split(""));
-var FILE_INFO_VALUE_SAFE_CHARS = new Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~".split(""));
-function encodeWithSafeChars(value, safeChars) {
-	const encoded = [];
-	for (const char of value) if (safeChars.has(char)) encoded.push(char);
-	else {
-		const bytes = utf8Encoder.encode(char);
-		for (const byte of bytes) encoded.push(`%${byte.toString(16).toUpperCase().padStart(2, "0")}`);
-	}
-	return encoded.join("");
-}
-/**
-* Percent-encodes a file name using the B2-specific encoding rules.
-*
-* Unlike standard `encodeURIComponent`, B2 keeps `/` and several other
-* characters unencoded while encoding all other non-ASCII and special
-* characters as uppercase percent-encoded UTF-8 bytes.
-*
-* @param name - The raw (unencoded) file name.
-*
-* @returns The percent-encoded file name suitable for `X-Bz-File-Name` headers.
-*/
-function encoding_encodeFileName(name) {
-	return encodeWithSafeChars(name, SAFE_CHARS);
-}
-/**
-* Percent-encodes a file-info value using the stricter B2 metadata value rules.
-*
-* File-info values must be decoded by B2 before storage. Live B2 rejects comma
-* and other RFC punctuation when left raw in these values, so only RFC 3986
-* unreserved characters are passed through.
-*
-* @param value - The raw (unencoded) file-info value.
-*
-* @returns The percent-encoded value suitable for `X-Bz-Info-*` header values.
-*/
-function encodeFileInfoValue(value) {
-	return encodeWithSafeChars(value, FILE_INFO_VALUE_SAFE_CHARS);
-}
-/**
-* Decodes a B2 percent-encoded file name back to a plain string.
-*
-* B2 percent-encoding is compatible with standard `decodeURIComponent`,
-* so this is a thin wrapper.
-*
-* @param encoded - The percent-encoded file name from B2.
-*
-* @returns The decoded file name.
-*/
-function decodeFileName(encoded) {
-	return decodeURIComponent(encoded);
-}
-/**
-* Converts a file-info map into `X-Bz-Info-*` HTTP headers.
-*
-* Keys use B2 file-name encoding. Values use stricter B2 file-info value
-* encoding so punctuation such as commas is percent-encoded before B2 decodes
-* and validates stored metadata.
-*
-* @param fileInfo - Key/value pairs to attach as custom file info, or `undefined`.
-*
-* @returns A record of header name/value pairs (empty if `fileInfo` is `undefined`).
-*/
-function buildFileInfoHeaders(fileInfo) {
-	if (!fileInfo) return {};
-	const headers = {};
-	for (const [key, value] of Object.entries(fileInfo)) headers[`X-Bz-Info-${encoding_encodeFileName(key)}`] = encodeFileInfoValue(value);
-	return headers;
-}
-/**
-* Extracts custom file-info key/value pairs from B2 response headers.
-*
-* Scans for headers prefixed with `x-bz-info-` and decodes both the
-* key suffix and value using {@link decodeFileName}.
-*
-* @param headers - The HTTP response headers from a B2 download or file-info call.
-*
-* @returns A record of decoded file-info key/value pairs.
-*/
-function parseFileInfoHeaders(headers) {
-	const info = {};
-	headers.forEach((value, key) => {
-		const lower = key.toLowerCase();
-		if (lower.startsWith("x-bz-info-")) {
-			const infoKey = decodeFileName(lower.slice(10));
-			info[infoKey] = decodeFileName(value);
-		}
-	});
-	return info;
-}
-//#endregion
-
-
-//# sourceMappingURL=encoding.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/progress.js
-/**
-* Accumulates byte and part counts and emits {@link ProgressEvent}s to a listener.
-*
-* Internal building block. The SDK wires one of these inside every
-* transfer that accepts an `onProgress` option; users supply the
-* listener callback, not the tracker. Exported only so SDK source
-* modules can import it; not re-exported through any subpath.
-*
-* @internal
-*/
-var ProgressTracker = class {
-	listener;
-	totalBytes;
-	totalParts;
-	/** Running total of bytes transferred. */
-	bytesTransferred = 0;
-	/** Running count of completed parts. */
-	partsCompleted = 0;
-	/** Timestamp when tracking began. */
-	startTime;
-	/** Minimum milliseconds between byte-only emissions. */
-	minIntervalMs;
-	/** Timestamp of the most recent emitted snapshot. */
-	lastEmitTime = null;
-	/** Timer scheduled for a coalesced byte-only emission. */
-	pendingEmitTimer;
-	/** Listener error captured from a detached timer callback. */
-	listenerError;
-	/**
-	* Creates a new ProgressTracker.
-	* @param listener - Callback to receive progress events, or undefined to disable.
-	* @param totalBytes - Expected total bytes, or null if unknown.
-	* @param totalParts - Expected total parts, or null if not a multipart transfer.
-	* @param options - Optional emission controls.
-	*/
-	constructor(listener, totalBytes, totalParts, options = {}) {
-		this.listener = listener;
-		this.totalBytes = totalBytes;
-		this.totalParts = totalParts;
-		this.startTime = Date.now();
-		this.minIntervalMs = Math.max(0, options.minIntervalMs ?? 100);
-	}
-	/**
-	* Record that additional bytes have been transferred and schedule listener notification.
-	* @param count - The number of additional bytes that were transferred.
-	*/
-	addBytes(count) {
-		this.throwPendingListenerError();
-		this.bytesTransferred += count;
-		this.emitThrottled();
-	}
-	/** Record that a multipart part has completed and notify the listener. */
-	completePart() {
-		this.throwPendingListenerError();
-		this.flushPendingEmit();
-		this.partsCompleted++;
-		this.emitNow();
-	}
-	/** Cancel any pending coalesced progress emission. */
-	dispose() {
-		this.clearPendingEmit();
-		this.listenerError = void 0;
-	}
-	emitThrottled() {
-		if (this.listener === void 0) return;
-		if (this.minIntervalMs === 0) {
-			this.emitNow();
-			return;
-		}
-		const now = Date.now();
-		if (this.lastEmitTime === null || now - this.lastEmitTime >= this.minIntervalMs) {
-			this.emitNow(now);
-			return;
-		}
-		if (this.pendingEmitTimer !== void 0) return;
-		const delay = Math.max(0, this.minIntervalMs - (now - this.lastEmitTime));
-		this.pendingEmitTimer = setTimeout(() => {
-			this.pendingEmitTimer = void 0;
-			try {
-				this.emitNow();
-			} catch (err) {
-				this.listenerError = err;
-			}
-		}, delay);
-		this.pendingEmitTimer.unref?.();
-	}
-	flushPendingEmit() {
-		if (this.pendingEmitTimer !== void 0) this.emitNow();
-	}
-	clearPendingEmit() {
-		if (this.pendingEmitTimer === void 0) return;
-		clearTimeout(this.pendingEmitTimer);
-		this.pendingEmitTimer = void 0;
-	}
-	emitNow(now = Date.now()) {
-		this.clearPendingEmit();
-		this.lastEmitTime = now;
-		this.emit();
-	}
-	throwPendingListenerError() {
-		if (this.listenerError === void 0) return;
-		const err = this.listenerError;
-		this.listenerError = void 0;
-		throw err;
-	}
-	/** Emit the current progress snapshot to the listener, if one is registered. */
-	emit() {
-		this.listener?.({
-			bytesTransferred: this.bytesTransferred,
-			totalBytes: this.totalBytes,
-			partsCompleted: this.partsCompleted,
-			totalParts: this.totalParts,
-			elapsedMs: Date.now() - this.startTime
-		});
-	}
-};
-//#endregion
-
-
-//# sourceMappingURL=progress.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/download.js
-//#region src/types/download.ts
-/** HTTP response header names returned by B2 download endpoints. */
-var DownloadHeaderName = {
-	/** Header carrying the response content disposition. */
-	ContentDisposition: "Content-Disposition",
-	/** Header carrying the response content language. */
-	ContentLanguage: "Content-Language",
-	/** Header carrying the response content encoding. */
-	ContentEncoding: "Content-Encoding",
-	/** Header carrying the response content type. */
-	ContentType: "Content-Type",
-	/** Header carrying the response cache policy. */
-	CacheControl: "Cache-Control",
-	/** Header carrying the response expiration time. */
-	Expires: "Expires",
-	/** Header carrying the byte range returned for partial downloads. */
-	ContentRange: "Content-Range",
-	/** Header carrying the response content length. */
-	ContentLength: "Content-Length",
-	/** Header carrying the B2 SHA-1 metadata value. */
-	ContentSha1: "X-Bz-Content-Sha1",
-	/** Header carrying the downloaded file version ID. */
-	FileId: "X-Bz-File-Id",
-	/** Header carrying the URL-encoded downloaded file name. */
-	FileName: "X-Bz-File-Name",
-	/** Header carrying the file upload timestamp. */
-	UploadTimestamp: "X-Bz-Upload-Timestamp",
-	/** Header carrying the B2-managed server-side encryption algorithm. */
-	ServerSideEncryption: "X-Bz-Server-Side-Encryption",
-	/** Header carrying the SSE-C algorithm echo. */
-	ServerSideEncryptionCustomerAlgorithm: "X-Bz-Server-Side-Encryption-Customer-Algorithm",
-	/** Header carrying the SSE-C customer-key MD5 echo. */
-	ServerSideEncryptionCustomerKeyMd5: "X-Bz-Server-Side-Encryption-Customer-Key-Md5",
-	/** Header carrying the Object Lock retention mode. */
-	FileRetentionMode: "X-Bz-File-Retention-Mode",
-	/** Header carrying the Object Lock retain-until timestamp. */
-	FileRetentionRetainUntilTimestamp: "X-Bz-File-Retention-Retain-Until-Timestamp",
-	/** Header carrying the Object Lock legal-hold value. */
-	FileLegalHold: "X-Bz-File-Legal-Hold",
-	/** Header carrying names of metadata headers hidden by missing capabilities. */
-	ClientUnauthorizedToRead: "X-Bz-Client-Unauthorized-To-Read"
-};
-/** Documented download metadata markers B2 may hide when the caller lacks read capabilities. */
-var DownloadClientUnauthorizedToReadMarker = {
-	/** B2-managed encryption metadata is hidden. */
-	ServerSideEncryption: DownloadHeaderName.ServerSideEncryption,
-	/** SSE-C algorithm metadata is hidden. */
-	ServerSideEncryptionCustomerAlgorithm: DownloadHeaderName.ServerSideEncryptionCustomerAlgorithm,
-	/** SSE-C customer-key MD5 metadata is hidden. */
-	ServerSideEncryptionCustomerKeyMd5: DownloadHeaderName.ServerSideEncryptionCustomerKeyMd5,
-	/** Object Lock retention mode metadata is hidden. */
-	FileRetentionMode: DownloadHeaderName.FileRetentionMode,
-	/** Object Lock retain-until timestamp metadata is hidden. */
-	FileRetentionRetainUntilTimestamp: DownloadHeaderName.FileRetentionRetainUntilTimestamp,
-	/** Object Lock legal-hold metadata is hidden. */
-	FileLegalHold: DownloadHeaderName.FileLegalHold
-};
-//#endregion
-
-
-//# sourceMappingURL=download.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/lock.js
-//#region src/types/lock.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/lock.js
+// src/types/lock.ts
 /**
 * Named constants for the file-level Object Lock retention mode.
 *
@@ -34610,12 +34586,11 @@ var LegalHoldValue = {
 	/** Remove the legal hold. */
 	Off: "off"
 };
-//#endregion
 
 
 //# sourceMappingURL=lock.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/normalize.js
-//#region src/util/normalize.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/normalize.js
+// src/util/normalize.ts
 /**
 * Wire-shape → SDK-shape normalization helpers.
 *
@@ -34684,14 +34659,13 @@ function normalizeFileVersionListSha1(resp) {
 		files: resp.files.map(normalizeFileVersionSha1)
 	};
 }
-//#endregion
 
 
 //# sourceMappingURL=normalize.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/hash.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/hash.js
 
 
-//#region src/streams/hash.ts
+// src/streams/hash.ts
 var nodeCreateHash;
 /**
 * Lazily loads `node:crypto` and caches the factory. Returns null in non-Node runtimes.
@@ -35130,12 +35104,11 @@ async function sha1Hex(data) {
 async function sha256Hex(data) {
 	return sha256Hex$1(data);
 }
-//#endregion
 
 
 //# sourceMappingURL=hash.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/sha1.js
-//#region src/util/sha1.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/sha1.js
+// src/util/sha1.ts
 var sha1HexPattern = /^[0-9a-f]{40}$/i;
 /**
 * Returns whether a value is a verifiable 40-character hexadecimal SHA-1 digest.
@@ -35157,15 +35130,14 @@ function isVerifiableSha1(sha1) {
 function normalizeVerifiableSha1(sha1) {
 	return isVerifiableSha1(sha1) ? sha1.toLowerCase() : null;
 }
-//#endregion
 
 
 //# sourceMappingURL=sha1.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/download/checksum.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/download/checksum.js
 
 
 
-//#region src/download/checksum.ts
+// src/download/checksum.ts
 /**
 * Client-side checksum helpers for download streams.
 *
@@ -35249,11 +35221,10 @@ function verifyDownloadStream(body, expectedSha1) {
 function formatSha1ForMessage(sha1) {
 	return sha1 === null ? "missing or unverifiable" : sha1.toLowerCase();
 }
-//#endregion
 
 
 //# sourceMappingURL=checksum.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/download/single.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/download/single.js
 
 
 
@@ -35263,7 +35234,7 @@ function formatSha1ForMessage(sha1) {
 
 
 
-//#region src/download/single.ts
+// src/download/single.ts
 /**
 * Downloads a file by its unique ID in a single HTTP request.
 *
@@ -35615,12 +35586,11 @@ function parseClientUnauthorizedToRead(headers, headerParseIssues) {
 function isDownloadClientUnauthorizedToReadMarker(headerName) {
 	return Object.values(DownloadClientUnauthorizedToReadMarker).includes(headerName);
 }
-//#endregion
 
 
 //# sourceMappingURL=single.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/internal/upload-retry-options.js
-//#region src/internal/upload-retry-options.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/internal/upload-retry-options.js
+// src/internal/upload-retry-options.ts
 /**
 * Merges client upload retry defaults with a per-call override.
 * @param defaults - Resolved client upload retry defaults.
@@ -35637,15 +35607,395 @@ function mergeUploadRetryOptions(defaults, override) {
 		...override
 	};
 }
-//#endregion
 
 
 //# sourceMappingURL=upload-retry-options.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/source.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/http/retry.js
+// src/http/retry.ts
+/** Default retry settings: 5 retries, 1s initial delay, 64s max delay, 15 minute timeout. */
+var DEFAULT_RETRY_OPTIONS = {
+	maxRetries: 5,
+	maxRetryDelayMs: 64e3,
+	initialRetryDelayMs: 1e3,
+	requestTimeoutMs: 9e5
+};
+/**
+* Computes the delay before the next retry using exponential backoff with jitter.
+* If a `Retry-After` value is provided by the server, it takes precedence over
+* the calculated backoff (still capped at {@link RetryOptions.maxRetryDelayMs}).
+*
+* @param attempt - Zero-based retry attempt index.
+* @param options - Retry configuration with delay bounds.
+* @param retryAfter - Server-provided retry delay in seconds, if any.
+*
+* @returns The delay in milliseconds before the next retry attempt.
+*/
+function computeBackoff(attempt, options, retryAfter) {
+	if (retryAfter !== void 0 && retryAfter > 0) return Math.min(retryAfter * 1e3, options.maxRetryDelayMs);
+	const base = options.initialRetryDelayMs * 2 ** attempt;
+	const jitter = Math.random() * base * .5;
+	return Math.min(base + jitter, options.maxRetryDelayMs);
+}
+/**
+* Returns a promise that resolves after the given delay. Supports cancellation
+* via an optional AbortSignal.
+*
+* @param ms - Delay in milliseconds.
+* @param signal - Optional abort signal to cancel the sleep early.
+*
+* @returns A promise that resolves when the delay elapses or rejects if aborted.
+*/
+function sleep(ms, signal) {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+			return;
+		}
+		const timer = setTimeout(resolve, ms);
+		signal?.addEventListener("abort", () => {
+			clearTimeout(timer);
+			reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+		}, { once: true });
+	});
+}
+
+
+//# sourceMappingURL=retry.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/collect.js
+// src/streams/collect.ts
+/**
+* Drain a `ReadableStream<Uint8Array>` into a single contiguous
+* `Uint8Array`. Releases the reader lock on both the happy and error
+* paths so the underlying stream can propagate close / error events to
+* the upstream producer.
+*
+* Used by both `createParallelDownloadStream` (per-range fetch) and
+* `StreamSource.toArrayBuffer` (whole-source materialisation). The two
+* code paths previously hand-rolled the same accumulate-then-concat
+* loop; consolidating here removes ~25 duplicated lines and a class of
+* lock-leak bugs.
+*
+* @param stream - Readable stream to consume. Will be fully drained.
+* @param options - Optional abort signal used to stop a pending read.
+*
+* @returns A new `Uint8Array` containing every byte the stream produced.
+*/
+async function collect_collectStream(stream, options = {}) {
+	const reader = stream.getReader();
+	try {
+		const chunks = [];
+		let total = 0;
+		while (true) {
+			const { done, value } = await readStreamChunkWithSignal(reader, options.signal);
+			if (done) break;
+			chunks.push(value);
+			total += value.byteLength;
+		}
+		const result = new Uint8Array(total);
+		let offset = 0;
+		for (const chunk of chunks) {
+			result.set(chunk, offset);
+			offset += chunk.byteLength;
+		}
+		return result;
+	} finally {
+		reader.releaseLock();
+	}
+}
+/**
+* Reads one chunk and rejects when the supplied signal aborts.
+* @param reader - Stream reader to read from.
+* @param signal - Optional abort signal that cancels the read.
+*
+* @returns The next stream read result.
+*
+* @internal
+*/
+async function readStreamChunkWithSignal(reader, signal) {
+	if (signal === void 0) return reader.read();
+	signal.throwIfAborted();
+	let removeAbortListener;
+	const abortPromise = new Promise((_, reject) => {
+		const onAbort = () => {
+			const reason = collect_abortReason(signal);
+			reject(reason);
+			reader.cancel(reason).catch(() => {});
+		};
+		signal.addEventListener("abort", onAbort, { once: true });
+		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
+	});
+	try {
+		return await Promise.race([reader.read(), abortPromise]);
+	} finally {
+		removeAbortListener?.();
+	}
+}
+function collect_abortReason(signal) {
+	return signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+}
+
+
+//# sourceMappingURL=collect.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/download/parallel.js
 
 
 
-//#region src/streams/source.ts
+
+
+
+
+
+
+
+
+// src/download/parallel.ts
+/**
+* Creates a readable stream that downloads a file using parallel byte-range requests.
+*
+* The file is split into fixed-size ranges fetched in a **sliding
+* window** keyed off the consumer's read pace. The window size is
+* `concurrency * 2`: up to `concurrency` ranges are in flight at once,
+* plus up to `concurrency` completed-but-not-yet-emitted ranges buffered
+* ahead of the read head. New fetches kick off only when the consumer
+* reads a chunk, so a slow downstream pipe (e.g. a saturated network
+* sink or a `pipeTo` consumer that drains slowly) backpressures into
+* the SDK and bounds peak memory to `(concurrency * 2) * rangeSize`.
+*
+* The previous eager implementation scheduled every range into
+* `Promise.all` up front; a slow head-of-line range could hold the
+* entire file in memory while later ranges finished and waited.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param options - Parallel download parameters (file ID, size, concurrency).
+*
+* @returns A `ReadableStream` that yields file bytes in order.
+*/
+function createParallelDownloadStream(raw, accountInfo, options) {
+	const rangeSize = options.rangeSize ?? 10485760;
+	const concurrency = options.concurrency ?? 4;
+	const totalSize = options.totalSize;
+	const serverSideEncryption = options.serverSideEncryption !== void 0 ? redactSseCKeyMaterial(options.serverSideEncryption, { label: "SseCDownloadKey" }) : void 0;
+	const retryOptions = {
+		...DEFAULT_RETRY_OPTIONS,
+		maxRetries: options.maxRetries ?? 0
+	};
+	const internalAbort = new AbortController();
+	const abort = internalAbort.signal;
+	let removeCallerAbortListener;
+	if (options.signal !== void 0) {
+		if (options.signal.aborted) internalAbort.abort(options.signal.reason);
+		else {
+			const callerSignal = options.signal;
+			const abortFromCaller = () => internalAbort.abort(callerSignal.reason);
+			callerSignal.addEventListener("abort", abortFromCaller, { once: true });
+			removeCallerAbortListener = () => callerSignal.removeEventListener("abort", abortFromCaller);
+		}
+	}
+	const ranges = planRanges(totalSize, rangeSize);
+	const windowSize = concurrency * 2;
+	const inflight = /* @__PURE__ */ new Map();
+	const buffer = /* @__PURE__ */ new Map();
+	let assembledSha1 = null;
+	let nextToSchedule = 0;
+	let nextToEmit = 0;
+	let expectedSha1;
+	let firstError = null;
+	function abortInflight(reason) {
+		if (!abort.aborted) internalAbort.abort(reason);
+	}
+	function cleanupCallerAbortListener() {
+		removeCallerAbortListener?.();
+		removeCallerAbortListener = void 0;
+	}
+	function scheduleNext() {
+		while (firstError === null && abort?.aborted !== true && nextToSchedule < ranges.length && inflight.size + buffer.size < windowSize) {
+			const range = ranges[nextToSchedule];
+			if (range === void 0) break;
+			const idx = nextToSchedule;
+			nextToSchedule++;
+			const task = (async () => {
+				try {
+					const result = await fetchRangeWithRetry({
+						raw,
+						accountInfo,
+						fileId: options.fileId,
+						start: range.start,
+						end: range.end,
+						totalSize,
+						serverSideEncryption,
+						retryOptions,
+						signal: abort
+					});
+					buffer.set(idx, result);
+				} catch (err) {
+					if (firstError === null) {
+						firstError = err;
+						abortInflight(err);
+					}
+				} finally {
+					inflight.delete(idx);
+				}
+			})();
+			inflight.set(idx, task);
+		}
+	}
+	return new ReadableStream({
+		start(controller) {
+			try {
+				abort?.throwIfAborted();
+				scheduleNext();
+			} catch (err) {
+				cleanupCallerAbortListener();
+				controller.error(err);
+			}
+		},
+		async pull(controller) {
+			try {
+				while (!buffer.has(nextToEmit)) {
+					abort?.throwIfAborted();
+					if (firstError !== null) throw firstError;
+					if (inflight.size === 0) {
+						cleanupCallerAbortListener();
+						controller.close();
+						return;
+					}
+					await Promise.race(inflight.values());
+				}
+				const result = buffer.get(nextToEmit);
+				if (result !== void 0) {
+					buffer.delete(nextToEmit);
+					nextToEmit++;
+					const rangeSha1 = normalizeVerifiableSha1(result.contentSha1);
+					if (expectedSha1 === void 0) expectedSha1 = rangeSha1;
+					else assertDownloadSha1HeaderAgreement(expectedSha1, rangeSha1);
+					if (expectedSha1 !== null) {
+						assembledSha1 ??= new IncrementalSha1();
+						await assembledSha1.update(result.data);
+					}
+					controller.enqueue(result.data);
+				}
+				scheduleNext();
+				if (nextToEmit >= ranges.length && buffer.size === 0 && inflight.size === 0 && firstError === null) {
+					if (expectedSha1 !== void 0 && expectedSha1 !== null && assembledSha1 !== null) assertDownloadSha1(expectedSha1, await assembledSha1.digest());
+					cleanupCallerAbortListener();
+					controller.close();
+				}
+			} catch (err) {
+				abortInflight(err);
+				cleanupCallerAbortListener();
+				controller.error(err);
+			}
+		},
+		cancel(reason) {
+			abortInflight(reason);
+			cleanupCallerAbortListener();
+			buffer.clear();
+		}
+	});
+}
+/**
+* Fetches a single byte range with bounded retry on transient failures.
+* @param params - Range request parameters, retry settings, and cancellation.
+*
+* @returns The range's bytes, or throws after exhausting all retry attempts.
+*/
+async function fetchRangeWithRetry(params) {
+	const { raw, accountInfo, fileId, start, end, totalSize, serverSideEncryption, retryOptions, signal } = params;
+	let lastError;
+	for (let attempt = 0; attempt <= retryOptions.maxRetries; attempt++) {
+		if (attempt > 0) {
+			const retryAfter = lastError instanceof B2Error && lastError.retryAfter !== void 0 ? lastError.retryAfter : void 0;
+			const delay = computeBackoff(attempt - 1, retryOptions, retryAfter);
+			await sleep(delay, signal);
+		}
+		try {
+			signal?.throwIfAborted();
+			const resp = await raw.downloadFileById(accountInfo.getDownloadUrl(), accountInfo.getAuthToken(), fileId, {
+				range: byteRangeHeader(start, end),
+				...serverSideEncryption !== void 0 ? { serverSideEncryption } : {},
+				...signal !== void 0 ? { signal } : {}
+			});
+			if (resp.status < 200 || resp.status >= 300) throw await classifyDownloadResponseError(resp);
+			if (!resp.body) throw new Error("Download chunk has no body");
+			const data = await collect_collectStream(resp.body);
+			validateRangeResponse(resp, start, end, totalSize, data.byteLength);
+			return {
+				data,
+				contentSha1: normalizeSha1(resp.headers.get("X-Bz-Content-Sha1"))
+			};
+		} catch (err) {
+			lastError = err;
+			if (signal?.aborted) throw err;
+			if (err instanceof DOMException && err.name === "AbortError") throw err;
+			if (!isRetryableRangeError(err) || attempt === retryOptions.maxRetries) throw err;
+		}
+	}
+	throw lastError instanceof Error ? lastError : /* @__PURE__ */ new Error("Range download failed after retries");
+}
+var RangeValidationError = class extends Error {
+	retryable = false;
+	constructor(message) {
+		super(message);
+		this.name = "RangeValidationError";
+	}
+};
+function validateRangeResponse(response, start, end, totalSize, byteLength) {
+	const expectedLength = end - start + 1;
+	if (response.status !== 206) throw new RangeValidationError(`Expected HTTP 206 Partial Content for range ${start}-${end}, got ${response.status}`);
+	const contentRange = response.headers.get("Content-Range");
+	if (contentRange === null) throw new RangeValidationError(`Missing Content-Range for range ${start}-${end}`);
+	const match = contentRange.match(/^bytes (\d+)-(\d+)\/(\d+|\*)$/);
+	if (match === null) throw new RangeValidationError(`Invalid Content-Range for range ${start}-${end}: ${contentRange}`);
+	const actualStart = Number.parseInt(match[1] ?? "", 10);
+	const actualEnd = Number.parseInt(match[2] ?? "", 10);
+	const actualTotal = match[3] ?? "";
+	if (actualStart !== start || actualEnd !== end) throw new RangeValidationError(`Content-Range ${contentRange} does not match requested range ${start}-${end}`);
+	if (actualTotal === "*") throw new RangeValidationError(`Content-Range ${contentRange} does not include total size`);
+	if (Number.parseInt(actualTotal, 10) !== totalSize) throw new RangeValidationError(`Content-Range ${contentRange} does not match expected total size ${totalSize}`);
+	if (byteLength !== expectedLength) throw new RangeValidationError(`Expected ${expectedLength} bytes for range ${start}-${end}, got ${byteLength}`);
+}
+async function classifyDownloadResponseError(response) {
+	let errorBody = {
+		status: response.status,
+		code: "internal_error",
+		message: `HTTP ${response.status}`
+	};
+	if (response.body !== null) {
+		const bytes = await collect_collectStream(response.body);
+		try {
+			const parsed = JSON.parse(utf8Decoder.decode(bytes));
+			errorBody = {
+				status: response.status,
+				code: parsed.code ?? "internal_error",
+				message: parsed.message ?? `HTTP ${response.status}`
+			};
+		} catch {}
+	}
+	const retryAfterHeader = response.headers.get("Retry-After");
+	const retryAfter = retryAfterHeader !== null ? Number.parseInt(retryAfterHeader, 10) : void 0;
+	const requestId = response.headers.get("X-Bz-Request-Id") ?? void 0;
+	return classifyError(errorBody, {
+		...retryAfter !== void 0 ? { retryAfter } : {},
+		...requestId !== void 0 ? { requestId } : {}
+	});
+}
+function isRetryableRangeError(err) {
+	if (err instanceof B2Error || err instanceof NetworkError) return err.retryable;
+	if (hasRetryableFlag(err)) return err.retryable;
+	return err instanceof TypeError;
+}
+function hasRetryableFlag(err) {
+	return typeof err === "object" && err !== null && "retryable" in err && typeof err.retryable === "boolean";
+}
+
+
+//# sourceMappingURL=parallel.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/source.js
+
+
+
+// src/streams/source.ts
 var READABLE_STREAM_SIZE_REQUIRED_ERROR = "size is required when using a ReadableStream as input.";
 var FORWARD_ONLY_SIZE_REQUIRED_ERROR = "size is required when using a forward-only content source as input.";
 var STREAM_SOURCE_ENDED_EARLY_ERROR = "StreamSource ended before the advertised byte count.";
@@ -35957,12 +36307,11 @@ function toContentSource(input, size) {
 	}
 	throw new TypeError("Unsupported content source input.");
 }
-//#endregion
 
 
 //# sourceMappingURL=source.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/types/bucket.js
-//#region src/types/bucket.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/types/bucket.js
+// src/types/bucket.ts
 /**
 * Named constants for bucket types accepted by create/update bucket requests.
 *
@@ -36091,16 +36440,15 @@ var BucketRetentionMode = {
 	/** No default retention is applied to new uploads. */
 	None: "none"
 };
-//#endregion
 
 
 //# sourceMappingURL=bucket.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/resume.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/resume.js
 
 
 
 
-//#region src/upload/resume.ts
+// src/upload/resume.ts
 /** Compatibility-only file-info key read from legacy unfinished uploads; new uploads do not write it. */
 var RESUME_SOURCE_SIZE_INFO_KEY = "b2_sdk_resume_source_size";
 /** Compatibility-only file-info key read from legacy unfinished uploads; new uploads do not write it. */
@@ -36430,11 +36778,213 @@ function normalizeEncryption(encryption) {
 function assertAdvancingPartCursor(fileId, previous, next) {
 	if (!Number.isInteger(next) || next < 1 || previous !== void 0 && next <= previous) throw new Error(`uploadLargeFile: listParts returned a non-advancing nextPartNumber for ${fileId}; aborting resume.`);
 }
-//#endregion
 
 
 //# sourceMappingURL=resume.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/large.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/retry.js
+
+
+
+// src/upload/retry.ts
+var freshUrlRetryOverride = { maxRetries: 0 };
+/**
+* Resolves the public default for `retryResponseBodyFailures`. Replaying an
+* unreadable success response body is opt-in for every upload mode; upload
+* POST connection failures retry by default with a fresh URL.
+*
+* @param value - Caller-provided override, if any.
+*
+* @returns The boolean value passed to the upload retry helper.
+*/
+function resolveRetryResponseBodyFailures(value) {
+	return value ?? false;
+}
+/**
+* Resolves the public default for `retryUploadConnectionFaults`. Connection
+* faults retry by default; false disables only single-file POST connection
+* retries, leaving multipart and upload-URL acquisition retries unchanged.
+*
+* @param value - Caller-provided override, if any.
+*
+* @returns The boolean value passed to the upload retry helper.
+*/
+function resolveRetryUploadConnectionFaults(value) {
+	return value ?? true;
+}
+/**
+* Fetches a small-file upload URL, bypassing the pool.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param bucketId - Bucket to upload into.
+* @param signal - Optional abort signal for the fresh URL request.
+*
+* @returns A fresh upload URL entry.
+*/
+async function fetchFreshUploadUrl(raw, accountInfo, bucketId, signal) {
+	const resp = await raw.getUploadUrl(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { bucketId }, {
+		...signal !== void 0 ? { signal } : {},
+		retry: freshUrlRetryOverride
+	});
+	return {
+		uploadUrl: resp.uploadUrl,
+		authorizationToken: resp.authorizationToken
+	};
+}
+/**
+* Fetches a large-file part upload URL, bypassing the pool.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param fileId - Large file to upload a part into.
+* @param signal - Optional abort signal for the fresh URL request.
+*
+* @returns A fresh part upload URL entry.
+*/
+async function fetchFreshPartUploadUrl(raw, accountInfo, fileId, signal) {
+	const resp = await raw.getUploadPartUrl(accountInfo.getApiUrl(), accountInfo.getAuthToken(), { fileId }, {
+		...signal !== void 0 ? { signal } : {},
+		retry: freshUrlRetryOverride
+	});
+	return {
+		uploadUrl: resp.uploadUrl,
+		authorizationToken: resp.authorizationToken
+	};
+}
+function uploadPartEncryption(encryption) {
+	return encryption?.mode === EncryptionMode.SseC ? encryption : void 0;
+}
+/**
+* Uploads one multipart part with fresh-URL retry.
+*
+* @param raw - Low-level B2 API client.
+* @param accountInfo - Authorized account state.
+* @param fileId - Large file to upload a part into.
+* @param options - Part upload parameters and retry settings.
+*
+* @returns The uploaded part response.
+*/
+function uploadPartWithFreshUrl(raw, accountInfo, fileId, options) {
+	return withFreshUploadUrlRetry({
+		fileName: options.fileName,
+		partNumber: options.partNumber,
+		retry: options.retry,
+		signal: options.signal,
+		onUploadRetry: options.onUploadRetry,
+		retryResponseBodyFailures: options.retryResponseBodyFailures,
+		retryUploadConnectionFaults: options.retryUploadConnectionFaults,
+		checkout: () => accountInfo.checkoutPartUploadUrl(fileId),
+		fetchFresh: () => fetchFreshPartUploadUrl(raw, accountInfo, fileId, options.signal),
+		returnEntry: (entry) => accountInfo.returnPartUploadUrl(fileId, entry),
+		evictEntry: (entry) => accountInfo.evictPartUploadUrl(fileId, entry),
+		upload: (entry) => {
+			const serverSideEncryption = uploadPartEncryption(options.serverSideEncryption);
+			return raw.uploadPart(entry.uploadUrl, {
+				authorization: entry.authorizationToken,
+				partNumber: options.partNumber,
+				contentLength: options.contentLength,
+				contentSha1: options.contentSha1,
+				...serverSideEncryption !== void 0 ? { serverSideEncryption } : {}
+			}, options.data, {
+				...options.signal !== void 0 ? { signal: options.signal } : {},
+				...options.retry !== void 0 ? { retry: options.retry } : {}
+			});
+		}
+	});
+}
+/**
+* Runs an upload operation with B2's documented retry flow: evict the failed
+* upload URL, back off, fetch a fresh upload URL, and retry there.
+*
+* A repeated single-file POST can create a duplicate file version; a repeated
+* multipart POST replaces the same part number. Unreadable success response
+* bodies remain opt-in with `retryResponseBodyFailures: true` for both modes.
+*
+* @param options - URL checkout, upload, eviction, and retry callbacks.
+*
+* @returns The successful upload result.
+*/
+async function withFreshUploadUrlRetry(options) {
+	const retryOptions = {
+		...DEFAULT_RETRY_OPTIONS,
+		...options.retry
+	};
+	for (let attempt = 0; attempt <= retryOptions.maxRetries; attempt++) {
+		let uploadEntry;
+		let uploadInProgress = false;
+		try {
+			options.signal?.throwIfAborted();
+			uploadEntry = attempt === 0 ? options.checkout() ?? await options.fetchFresh() : await options.fetchFresh();
+			uploadInProgress = true;
+			const result = await options.upload(uploadEntry);
+			uploadInProgress = false;
+			options.returnEntry(uploadEntry);
+			return result;
+		} catch (err) {
+			const retryError = normalizeUploadRetryError(err, options);
+			if (uploadEntry !== void 0) {
+				if (isUploadRateLimitError(retryError)) options.returnEntry(uploadEntry);
+				else options.evictEntry(uploadEntry);
+			}
+			if (options.signal?.aborted) throw err;
+			if (isUploadRateLimitError(retryError) && uploadEntry !== void 0) throw retryError;
+			if (!isUploadRetryable(retryError, options, uploadInProgress && options.partNumber === null) || attempt === retryOptions.maxRetries) throw retryError;
+			const retryAttempt = attempt + 1;
+			const retryAfter = retryError instanceof B2Error ? retryError.retryAfter : void 0;
+			const delayMs = computeBackoff(attempt, retryOptions, retryAfter);
+			notifyUploadRetry(options, {
+				fileName: options.fileName,
+				partNumber: options.partNumber,
+				attempt: retryAttempt,
+				maxRetries: retryOptions.maxRetries,
+				delayMs,
+				error: retryError
+			});
+			await sleep(delayMs, options.signal);
+		}
+	}
+	/* v8 ignore next -- defensive return-path guard. */
+	throw new NetworkError("Upload retry budget exhausted");
+}
+function notifyUploadRetry(options, event) {
+	try {
+		options.onUploadRetry?.(event);
+	} catch {}
+}
+function isUploadRetryable(err, options, singleFilePostFault) {
+	if (err instanceof NetworkError) {
+		if (err.cause instanceof B2SsrfError) return false;
+		if (err.cause instanceof UploadResponseBodyError) return options.retryResponseBodyFailures;
+		return !singleFilePostFault || options.retryUploadConnectionFaults;
+	}
+	if (err instanceof BadAuthTokenError) return true;
+	if (isUploadUrlInvalidationError(err)) return true;
+	return err instanceof B2Error && err.retryable;
+}
+function isUploadRateLimitError(err) {
+	return err instanceof B2Error && err.status === 429;
+}
+function normalizeUploadRetryError(err, options) {
+	if (err instanceof B2Error || err instanceof NetworkError) return err;
+	if (err instanceof UploadResponseBodyError) {
+		if (!options.retryResponseBodyFailures) return err;
+		return new NetworkError(err.message, err);
+	}
+	if (err instanceof DOMException && err.name === "AbortError") return err;
+	if (err instanceof TypeError || err instanceof SyntaxError || err instanceof DOMException) {
+		const message = err instanceof Error ? err.message : "Upload response read failed";
+		return new NetworkError(message, err);
+	}
+	return err;
+}
+function isUploadUrlInvalidationError(err) {
+	if (err instanceof BadUploadUrlError) return true;
+	return err instanceof BadRequestError && /upload url/i.test(err.message);
+}
+
+
+//# sourceMappingURL=retry.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/large.js
 
 
 
@@ -36448,7 +36998,7 @@ function assertAdvancingPartCursor(fileId, previous, next) {
 
 
 
-//#region src/upload/large.ts
+// src/upload/large.ts
 var MAX_CONSECUTIVE_EMPTY_STREAM_CHUNKS = 1024;
 function createResumeCandidateCriteria(options, request, totalSize, partSize, parts) {
 	return {
@@ -36758,12 +37308,11 @@ function notifyResumePartReused(listener, event) {
 		listener?.(event);
 	} catch {}
 }
-//#endregion
 
 
 //# sourceMappingURL=large.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/options.js
-//#region src/upload/options.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/options.js
+// src/upload/options.ts
 /**
 * Explicit resume targets are multipart-only and must fail closed on small uploads.
 *
@@ -36786,17 +37335,16 @@ function stripResumeOnlyOptions(options) {
 	const { resume: _resume, resumeFileId: _resumeFileId, onResumeCandidateRejected: _onResumeCandidateRejected, onResumePartReused: _onResumePartReused, resumeDiscoveryTimeoutMs: _resumeDiscoveryTimeoutMs, resumeMaxListPages: _resumeMaxListPages, resumeMaxPartCandidates: _resumeMaxPartCandidates, resumeMaxPartPages: _resumeMaxPartPages, ...smallOptions } = options;
 	return smallOptions;
 }
-//#endregion
 
 
 //# sourceMappingURL=options.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/single.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/single.js
 
 
 
 
 
-//#region src/upload/single.ts
+// src/upload/single.ts
 /**
 * Uploads a file in a single HTTP request (suitable for files up to ~100 MB).
 *
@@ -36864,12 +37412,11 @@ async function readSmallFileSource(source, signal) {
 	signal?.throwIfAborted();
 	return data;
 }
-//#endregion
 
 
 //# sourceMappingURL=single.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/to-error.js
-//#region src/util/to-error.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/to-error.js
+// src/util/to-error.ts
 /**
 * Coerce an unknown caught value to a real error instance.
 *
@@ -36886,87 +37433,10 @@ async function readSmallFileSource(source, signal) {
 function toError(value) {
 	return value instanceof Error ? value : new Error(String(value));
 }
-//#endregion
 
 
 //# sourceMappingURL=to-error.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/collect.js
-//#region src/streams/collect.ts
-/**
-* Drain a `ReadableStream<Uint8Array>` into a single contiguous
-* `Uint8Array`. Releases the reader lock on both the happy and error
-* paths so the underlying stream can propagate close / error events to
-* the upstream producer.
-*
-* Used by both `createParallelDownloadStream` (per-range fetch) and
-* `StreamSource.toArrayBuffer` (whole-source materialisation). The two
-* code paths previously hand-rolled the same accumulate-then-concat
-* loop; consolidating here removes ~25 duplicated lines and a class of
-* lock-leak bugs.
-*
-* @param stream - Readable stream to consume. Will be fully drained.
-* @param options - Optional abort signal used to stop a pending read.
-*
-* @returns A new `Uint8Array` containing every byte the stream produced.
-*/
-async function collect_collectStream(stream, options = {}) {
-	const reader = stream.getReader();
-	try {
-		const chunks = [];
-		let total = 0;
-		while (true) {
-			const { done, value } = await readStreamChunkWithSignal(reader, options.signal);
-			if (done) break;
-			chunks.push(value);
-			total += value.byteLength;
-		}
-		const result = new Uint8Array(total);
-		let offset = 0;
-		for (const chunk of chunks) {
-			result.set(chunk, offset);
-			offset += chunk.byteLength;
-		}
-		return result;
-	} finally {
-		reader.releaseLock();
-	}
-}
-/**
-* Reads one chunk and rejects when the supplied signal aborts.
-* @param reader - Stream reader to read from.
-* @param signal - Optional abort signal that cancels the read.
-*
-* @returns The next stream read result.
-*
-* @internal
-*/
-async function readStreamChunkWithSignal(reader, signal) {
-	if (signal === void 0) return reader.read();
-	signal.throwIfAborted();
-	let removeAbortListener;
-	const abortPromise = new Promise((_, reject) => {
-		const onAbort = () => {
-			const reason = collect_abortReason(signal);
-			reject(reason);
-			reader.cancel(reason).catch(() => {});
-		};
-		signal.addEventListener("abort", onAbort, { once: true });
-		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
-	});
-	try {
-		return await Promise.race([reader.read(), abortPromise]);
-	} finally {
-		removeAbortListener?.();
-	}
-}
-function collect_abortReason(signal) {
-	return signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
-}
-//#endregion
-
-
-//# sourceMappingURL=collect.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/download/parallel.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/stream.js
 
 
 
@@ -36977,263 +37447,7 @@ function collect_abortReason(signal) {
 
 
 
-
-//#region src/download/parallel.ts
-/**
-* Creates a readable stream that downloads a file using parallel byte-range requests.
-*
-* The file is split into fixed-size ranges fetched in a **sliding
-* window** keyed off the consumer's read pace. The window size is
-* `concurrency * 2`: up to `concurrency` ranges are in flight at once,
-* plus up to `concurrency` completed-but-not-yet-emitted ranges buffered
-* ahead of the read head. New fetches kick off only when the consumer
-* reads a chunk, so a slow downstream pipe (e.g. a saturated network
-* sink or a `pipeTo` consumer that drains slowly) backpressures into
-* the SDK and bounds peak memory to `(concurrency * 2) * rangeSize`.
-*
-* The previous eager implementation scheduled every range into
-* `Promise.all` up front; a slow head-of-line range could hold the
-* entire file in memory while later ranges finished and waited.
-*
-* @param raw - Low-level B2 API client.
-* @param accountInfo - Authorized account state.
-* @param options - Parallel download parameters (file ID, size, concurrency).
-*
-* @returns A `ReadableStream` that yields file bytes in order.
-*/
-function createParallelDownloadStream(raw, accountInfo, options) {
-	const rangeSize = options.rangeSize ?? 10485760;
-	const concurrency = options.concurrency ?? 4;
-	const totalSize = options.totalSize;
-	const serverSideEncryption = options.serverSideEncryption !== void 0 ? redactSseCKeyMaterial(options.serverSideEncryption, { label: "SseCDownloadKey" }) : void 0;
-	const retryOptions = {
-		...DEFAULT_RETRY_OPTIONS,
-		maxRetries: options.maxRetries ?? 0
-	};
-	const internalAbort = new AbortController();
-	const abort = internalAbort.signal;
-	let removeCallerAbortListener;
-	if (options.signal !== void 0) {
-		if (options.signal.aborted) internalAbort.abort(options.signal.reason);
-		else {
-			const callerSignal = options.signal;
-			const abortFromCaller = () => internalAbort.abort(callerSignal.reason);
-			callerSignal.addEventListener("abort", abortFromCaller, { once: true });
-			removeCallerAbortListener = () => callerSignal.removeEventListener("abort", abortFromCaller);
-		}
-	}
-	const ranges = planRanges(totalSize, rangeSize);
-	const windowSize = concurrency * 2;
-	const inflight = /* @__PURE__ */ new Map();
-	const buffer = /* @__PURE__ */ new Map();
-	let assembledSha1 = null;
-	let nextToSchedule = 0;
-	let nextToEmit = 0;
-	let expectedSha1;
-	let firstError = null;
-	function abortInflight(reason) {
-		if (!abort.aborted) internalAbort.abort(reason);
-	}
-	function cleanupCallerAbortListener() {
-		removeCallerAbortListener?.();
-		removeCallerAbortListener = void 0;
-	}
-	function scheduleNext() {
-		while (firstError === null && abort?.aborted !== true && nextToSchedule < ranges.length && inflight.size + buffer.size < windowSize) {
-			const range = ranges[nextToSchedule];
-			if (range === void 0) break;
-			const idx = nextToSchedule;
-			nextToSchedule++;
-			const task = (async () => {
-				try {
-					const result = await fetchRangeWithRetry({
-						raw,
-						accountInfo,
-						fileId: options.fileId,
-						start: range.start,
-						end: range.end,
-						totalSize,
-						serverSideEncryption,
-						retryOptions,
-						signal: abort
-					});
-					buffer.set(idx, result);
-				} catch (err) {
-					if (firstError === null) {
-						firstError = err;
-						abortInflight(err);
-					}
-				} finally {
-					inflight.delete(idx);
-				}
-			})();
-			inflight.set(idx, task);
-		}
-	}
-	return new ReadableStream({
-		start(controller) {
-			try {
-				abort?.throwIfAborted();
-				scheduleNext();
-			} catch (err) {
-				cleanupCallerAbortListener();
-				controller.error(err);
-			}
-		},
-		async pull(controller) {
-			try {
-				while (!buffer.has(nextToEmit)) {
-					abort?.throwIfAborted();
-					if (firstError !== null) throw firstError;
-					if (inflight.size === 0) {
-						cleanupCallerAbortListener();
-						controller.close();
-						return;
-					}
-					await Promise.race(inflight.values());
-				}
-				const result = buffer.get(nextToEmit);
-				if (result !== void 0) {
-					buffer.delete(nextToEmit);
-					nextToEmit++;
-					const rangeSha1 = normalizeVerifiableSha1(result.contentSha1);
-					if (expectedSha1 === void 0) expectedSha1 = rangeSha1;
-					else assertDownloadSha1HeaderAgreement(expectedSha1, rangeSha1);
-					if (expectedSha1 !== null) {
-						assembledSha1 ??= new IncrementalSha1();
-						await assembledSha1.update(result.data);
-					}
-					controller.enqueue(result.data);
-				}
-				scheduleNext();
-				if (nextToEmit >= ranges.length && buffer.size === 0 && inflight.size === 0 && firstError === null) {
-					if (expectedSha1 !== void 0 && expectedSha1 !== null && assembledSha1 !== null) assertDownloadSha1(expectedSha1, await assembledSha1.digest());
-					cleanupCallerAbortListener();
-					controller.close();
-				}
-			} catch (err) {
-				abortInflight(err);
-				cleanupCallerAbortListener();
-				controller.error(err);
-			}
-		},
-		cancel(reason) {
-			abortInflight(reason);
-			cleanupCallerAbortListener();
-			buffer.clear();
-		}
-	});
-}
-/**
-* Fetches a single byte range with bounded retry on transient failures.
-* @param params - Range request parameters, retry settings, and cancellation.
-*
-* @returns The range's bytes, or throws after exhausting all retry attempts.
-*/
-async function fetchRangeWithRetry(params) {
-	const { raw, accountInfo, fileId, start, end, totalSize, serverSideEncryption, retryOptions, signal } = params;
-	let lastError;
-	for (let attempt = 0; attempt <= retryOptions.maxRetries; attempt++) {
-		if (attempt > 0) {
-			const retryAfter = lastError instanceof B2Error && lastError.retryAfter !== void 0 ? lastError.retryAfter : void 0;
-			const delay = computeBackoff(attempt - 1, retryOptions, retryAfter);
-			await sleep(delay, signal);
-		}
-		try {
-			signal?.throwIfAborted();
-			const resp = await raw.downloadFileById(accountInfo.getDownloadUrl(), accountInfo.getAuthToken(), fileId, {
-				range: byteRangeHeader(start, end),
-				...serverSideEncryption !== void 0 ? { serverSideEncryption } : {},
-				...signal !== void 0 ? { signal } : {}
-			});
-			if (resp.status < 200 || resp.status >= 300) throw await classifyDownloadResponseError(resp);
-			if (!resp.body) throw new Error("Download chunk has no body");
-			const data = await collect_collectStream(resp.body);
-			validateRangeResponse(resp, start, end, totalSize, data.byteLength);
-			return {
-				data,
-				contentSha1: normalizeSha1(resp.headers.get("X-Bz-Content-Sha1"))
-			};
-		} catch (err) {
-			lastError = err;
-			if (signal?.aborted) throw err;
-			if (err instanceof DOMException && err.name === "AbortError") throw err;
-			if (!isRetryableRangeError(err) || attempt === retryOptions.maxRetries) throw err;
-		}
-	}
-	throw lastError instanceof Error ? lastError : /* @__PURE__ */ new Error("Range download failed after retries");
-}
-var RangeValidationError = class extends Error {
-	retryable = false;
-	constructor(message) {
-		super(message);
-		this.name = "RangeValidationError";
-	}
-};
-function validateRangeResponse(response, start, end, totalSize, byteLength) {
-	const expectedLength = end - start + 1;
-	if (response.status !== 206) throw new RangeValidationError(`Expected HTTP 206 Partial Content for range ${start}-${end}, got ${response.status}`);
-	const contentRange = response.headers.get("Content-Range");
-	if (contentRange === null) throw new RangeValidationError(`Missing Content-Range for range ${start}-${end}`);
-	const match = contentRange.match(/^bytes (\d+)-(\d+)\/(\d+|\*)$/);
-	if (match === null) throw new RangeValidationError(`Invalid Content-Range for range ${start}-${end}: ${contentRange}`);
-	const actualStart = Number.parseInt(match[1] ?? "", 10);
-	const actualEnd = Number.parseInt(match[2] ?? "", 10);
-	const actualTotal = match[3] ?? "";
-	if (actualStart !== start || actualEnd !== end) throw new RangeValidationError(`Content-Range ${contentRange} does not match requested range ${start}-${end}`);
-	if (actualTotal === "*") throw new RangeValidationError(`Content-Range ${contentRange} does not include total size`);
-	if (Number.parseInt(actualTotal, 10) !== totalSize) throw new RangeValidationError(`Content-Range ${contentRange} does not match expected total size ${totalSize}`);
-	if (byteLength !== expectedLength) throw new RangeValidationError(`Expected ${expectedLength} bytes for range ${start}-${end}, got ${byteLength}`);
-}
-async function classifyDownloadResponseError(response) {
-	let errorBody = {
-		status: response.status,
-		code: "internal_error",
-		message: `HTTP ${response.status}`
-	};
-	if (response.body !== null) {
-		const bytes = await collect_collectStream(response.body);
-		try {
-			const parsed = JSON.parse(utf8Decoder.decode(bytes));
-			errorBody = {
-				status: response.status,
-				code: parsed.code ?? "internal_error",
-				message: parsed.message ?? `HTTP ${response.status}`
-			};
-		} catch {}
-	}
-	const retryAfterHeader = response.headers.get("Retry-After");
-	const retryAfter = retryAfterHeader !== null ? Number.parseInt(retryAfterHeader, 10) : void 0;
-	const requestId = response.headers.get("X-Bz-Request-Id") ?? void 0;
-	return classifyError(errorBody, {
-		...retryAfter !== void 0 ? { retryAfter } : {},
-		...requestId !== void 0 ? { requestId } : {}
-	});
-}
-function isRetryableRangeError(err) {
-	if (err instanceof B2Error || err instanceof NetworkError) return err.retryable;
-	if (hasRetryableFlag(err)) return err.retryable;
-	return err instanceof TypeError;
-}
-function hasRetryableFlag(err) {
-	return typeof err === "object" && err !== null && "retryable" in err && typeof err.retryable === "boolean";
-}
-//#endregion
-
-
-//# sourceMappingURL=parallel.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/upload/stream.js
-
-
-
-
-
-
-
-
-
-
-//#region src/upload/stream.ts
+// src/upload/stream.ts
 /**
 * Creates a {@link WritableStream} that streams data into a B2 multipart upload.
 *
@@ -37555,11 +37769,10 @@ function waitForAbort(signal) {
 		}
 	};
 }
-//#endregion
 
 
 //# sourceMappingURL=stream.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/object.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/object.js
 
 
 
@@ -37567,7 +37780,7 @@ function waitForAbort(signal) {
 
 
 
-//#region src/object.ts
+// src/object.ts
 function bucketDefaultRetentionSnapshot(info) {
 	const fileLock = info.fileLockConfiguration;
 	if (!fileLock.isClientAuthorizedToRead) return { unreadable: true };
@@ -37826,11 +38039,84 @@ var B2Object = class {
 		return this.bucket.updateFileLegalHold(this.fileName, fileId, legalHold);
 	}
 };
-//#endregion
 
 
 //# sourceMappingURL=object.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/bucket.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/paginator.js
+// src/util/paginator.ts
+function isPrimitiveCursor(cursor) {
+	return cursor === null || typeof cursor !== "object" && typeof cursor !== "function";
+}
+/**
+* Async-iterates one page at a time. Stops when `fetcher` returns
+* `nextCursor: undefined` or a primitive cursor that is identical to the
+* cursor just used, which prevents non-advancing server cursors from looping
+* forever.
+*
+* @typeParam Page - The per-page response shape.
+* @typeParam Cursor - The cursor type used to request the next page.
+*
+* @param fetcher - Function that fetches one page given the current cursor.
+* @param signal - Optional abort signal. Checked before each fetch.
+*
+* @returns An async iterable of pages.
+*
+* @throws DOMException When `signal` is aborted between fetches.
+*
+* @example
+* ```ts
+* for await (const page of paginatePages(
+*   async (cursor) => {
+*     const resp = await bucket.listFileNames({ startFileName: cursor })
+*     return { page: resp, nextCursor: resp.nextFileName ?? undefined }
+*   },
+*   abortSignal,
+* )) {
+*   for (const file of page.files) { ... }
+* }
+* ```
+*/
+async function* paginatePages(fetcher, signal) {
+	let cursor;
+	while (true) {
+		signal?.throwIfAborted();
+		const { page, nextCursor } = await fetcher(cursor);
+		yield page;
+		if (nextCursor === void 0) return;
+		if (cursor !== void 0 && isPrimitiveCursor(cursor) && isPrimitiveCursor(nextCursor) && Object.is(nextCursor, cursor)) return;
+		cursor = nextCursor;
+	}
+}
+/**
+* Async-iterates items by flattening pages. The `extractItems` function
+* pulls the relevant array out of each page (e.g. `page.files`,
+* `page.keys`, `page.parts`). Each item is yielded individually so the
+* caller can `for await (const item of paginator)` rather than nest loops.
+*
+* Aborts between **pages**, not between items: if `signal` is aborted while
+* the caller is processing the items of page N, the iterator will still
+* yield all of page N's remaining items before checking the signal before
+* fetching page N+1.
+*
+* @typeParam Page - The per-page response shape.
+* @typeParam Cursor - The cursor type used to request the next page.
+* @typeParam Item - The item type the caller wants to iterate.
+*
+* @param fetcher - Function that fetches one page given the current cursor.
+* @param extractItems - Pulls the iterable items out of a page.
+* @param signal - Optional abort signal. Checked before each fetch.
+*
+* @returns An async iterable of individual items.
+*
+* @throws DOMException When `signal` is aborted between fetches.
+*/
+async function* paginateItems(fetcher, extractItems, signal) {
+	for await (const page of paginatePages(fetcher, signal)) yield* extractItems(page);
+}
+
+
+//# sourceMappingURL=paginator.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/bucket.js
 
 
 
@@ -37844,7 +38130,7 @@ var B2Object = class {
 
 
 
-//#region src/bucket.ts
+// src/bucket.ts
 var EMPTY_REPLICATION_CONFIGURATION = {
 	asReplicationSource: null,
 	asReplicationDestination: null
@@ -38429,7 +38715,8 @@ var Bucket = class {
 	* @param fileNamePrefix - Only authorize downloads of files starting with this prefix.
 	* @param validDurationInSeconds - How long the authorization is valid (1-604800 seconds).
 	*
-	* @returns The download authorization response containing a time-limited token.
+	* @returns The download authorization response containing a time-limited token. Use
+	* `downloadAuthorizationResponseForPersistence` before trusted serialization.
 	*/
 	async getDownloadAuthorization(fileNamePrefix, validDurationInSeconds) {
 		return this.#client.raw.getDownloadAuthorization(this.#client.accountInfo.getApiUrl(), this.#client.accountInfo.getAuthToken(), {
@@ -38669,163 +38956,47 @@ var Bucket = class {
 		return this.update({ defaultRetention: policy });
 	}
 };
-//#endregion
 
 
 //# sourceMappingURL=bucket.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/realms.js
-
-
-//#region src/auth/realms.ts
-var VERIFIED_REALM_URLS = {
-	/** Public production B2 Native API authorize endpoint. */
-	production: "https://api.backblazeb2.com",
-	/** Backblaze staging authorize endpoint from the official Python SDK realm map. */
-	staging: "https://api.backblaze.net"
-};
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/http/non-idempotent-mutations.js
+// src/http/non-idempotent-mutations.ts
+/** Partner API endpoints that must not be automatically replayed. */
+var PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINTS = [
+	"b2_create_group_member",
+	"b2_eject_group_member",
+	"b2_reserve_trial_create_account"
+];
+/** Computer Backup API endpoints that must not be automatically replayed. */
+var BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINTS = ["bz_delete_computer"];
+var PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET = new Set(PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINTS);
+var BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET = new Set(BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINTS);
 /**
-* Built-in realm aliases to their `b2_authorize_account` base API URLs.
-* The object remains a mutable `Record<string, string>` for source
-* compatibility with earlier SDK versions that let applications add local
-* aliases. SDK internals validate only the built-in aliases in
-* `VERIFIED_REALM_URLS`; pass direct custom realm URLs to `B2Client` instead
-* of relying on mutation for new code.
+* Checks whether a Partner endpoint name is a non-idempotent mutation.
+*
+* @param endpoint - Partner endpoint name parsed from the request URL.
+*
+* @returns Whether the endpoint must opt out of automatic replay.
 */
-var REALM_URLS = { ...VERIFIED_REALM_URLS };
-var HTTP_REALM_URL_WITH_HOST = /^https?:\/\/[^/?#]/i;
-function parseAbsoluteRealmUrl(realmUrl) {
-	try {
-		return new URL(realmUrl);
-	} catch {
-		return null;
-	}
-}
-function realmUrlForError(realmUrl, url = parseAbsoluteRealmUrl(realmUrl)) {
-	return url_redaction_redactUrlForError(url ?? realmUrl, { invalidUrlLabel: "<invalid realm URL>" });
-}
-function isLoopbackHost(hostname) {
-	const host = hostname.toLowerCase();
-	if (host === "[::1]" || host === "::1") return true;
-	const parts = host.split(".");
-	return parts.length === 4 && parts[0] === "127" && parts.every((part) => /^\d+$/.test(part) && Number(part) <= 255);
-}
-function assertAuthorizableRealmScheme(realmUrl, url) {
-	if ((url.protocol === "https:" || url.protocol === "http:") && (!HTTP_REALM_URL_WITH_HOST.test(realmUrl) || url.hostname === "")) throw new B2RealmConfigurationError(`realm URL must be an absolute HTTP(S) URL with a hostname for authorization: ${realmUrlForError(realmUrl, url)}`);
-	if (url.protocol === "https:") return;
-	if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return;
-	if (url.protocol === "http:") throw new B2RealmConfigurationError(`refusing to send credentials over plaintext HTTP realm: ${realmUrlForError(realmUrl, url)}`);
-	throw new B2RealmConfigurationError(`realm URL must use HTTPS or loopback IP HTTP for authorization: ${realmUrlForError(realmUrl, url)}`);
-}
-function assertRealmBaseUrl(realmUrl, url) {
-	if (url.username === "" && url.password === "" && url.search === "" && url.hash === "") return;
-	throw new B2RealmConfigurationError(`realm URL must not include credentials, query, or fragment for authorization: ${realmUrlForError(realmUrl, url)}`);
+function isPartnerNonIdempotentMutationEndpoint(endpoint) {
+	return endpoint !== void 0 && PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET.has(endpoint);
 }
 /**
-* Validate a realm URL before it is used for credential-bearing authorization.
-* Any accepted custom HTTPS host receives the application key during authorize;
-* do not derive custom realm URLs from untrusted input. Realm URLs must be base
-* URLs without userinfo, query strings, or fragments.
+* Checks whether a Computer Backup endpoint name is a non-idempotent mutation.
 *
-* @param realmUrl - The resolved realm URL to validate.
+* @param endpoint - Computer Backup endpoint name parsed from the request URL.
 *
-* @throws B2RealmConfigurationError when the realm URL is not absolute, is not
-* a base URL, uses an unsupported scheme, or uses non-loopback plaintext HTTP.
-* Loopback IP HTTP is accepted only for local testing and sends the application
-* key unencrypted to whichever process is listening on that address and port.
+* @returns Whether the endpoint must opt out of automatic replay.
 */
-function assertSecureRealmUrl(realmUrl) {
-	const url = parseAbsoluteRealmUrl(realmUrl);
-	if (url === null) throw new B2RealmConfigurationError(`realm URL must be absolute for authorization: ${realmUrlForError(realmUrl, url)}`);
-	assertRealmBaseUrl(realmUrl, url);
-	assertAuthorizableRealmScheme(realmUrl, url);
+function isBackupNonIdempotentMutationEndpoint(endpoint) {
+	return endpoint !== void 0 && BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET.has(endpoint);
 }
-function isRealmName(realm) {
-	return Object.hasOwn(VERIFIED_REALM_URLS, realm);
-}
-/**
-* Resolve a realm name to its base API URL. Unknown strings are returned
-* unchanged so callers can resolve custom aliases before authorization.
-*
-* @param realm - The realm name or direct URL to resolve.
-*
-* @returns The mapped base API URL for a known realm, otherwise `realm`.
-*/
-function getRealmUrl(realm) {
-	return isRealmName(realm) ? VERIFIED_REALM_URLS[realm] : realm;
-}
-//#endregion
 
 
-//# sourceMappingURL=realms.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/auth/reauth-coalescer.js
+//# sourceMappingURL=non-idempotent-mutations.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/http/url-guard.js
 
-//#region src/auth/reauth-coalescer.ts
-/**
-* Coalesces concurrent reauthorization requests into one in-flight refresh.
-* Each caller waits independently with its own abort signal. The shared
-* refresh receives a coalescer-owned signal and is aborted only when every
-* active waiter has stopped waiting before the refresh settles. A successful,
-* failed, or aborted refresh clears the in-flight slot so the next call can
-* start a new refresh.
-*
-* @internal
-*/
-var ReauthCoalescer = class {
-	#refresh;
-	#inflight = null;
-	/**
-	* Creates a new reauthorization coalescer.
-	*
-	* @param refresh - The callback that performs one shared refresh.
-	*/
-	constructor(refresh) {
-		this.#refresh = refresh;
-	}
-	/**
-	* Runs or joins the current refresh. If `signal` is already aborted, the
-	* refresh callback is not called. If this waiter aborts while other waiters
-	* remain, only this call rejects; the shared refresh continues for the
-	* remaining waiters.
-	*
-	* @param signal - Optional abort signal for this waiter.
-	*
-	* @returns The shared refresh result.
-	*/
-	run(signal) {
-		throwIfSignalAborted(signal);
-		const inflight = this.#inflight ?? this.start();
-		inflight.waiters += 1;
-		return raceWithAbort(inflight.promise, signal).finally(() => {
-			inflight.waiters -= 1;
-			if (inflight.waiters === 0 && !inflight.settled && !inflight.controller.signal.aborted)
- /* v8 ignore next -- waiters can only leave an unsettled refresh by aborting their signal */
-			inflight.controller.abort(signal?.aborted === true ? abortReason(signal) : void 0);
-		});
-	}
-	start() {
-		const controller = new AbortController();
-		const inflight = {
-			controller,
-			promise: raceWithAbort(this.#refresh(controller.signal), controller.signal).finally(() => {
-				/* v8 ignore next -- defensive: callers cannot start a replacement while this is current */
-				if (this.#inflight?.controller !== controller) return;
-				this.#inflight.settled = true;
-				this.#inflight = null;
-			}),
-			waiters: 0,
-			settled: false
-		};
-		this.#inflight = inflight;
-		return inflight;
-	}
-};
-//#endregion
-
-
-//# sourceMappingURL=reauth-coalescer.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/http/url-guard.js
-
-//#region src/http/url-guard.ts
+// src/http/url-guard.ts
 /**
 * URL allow-list guard. Defends against SSRF / URL-substitution attacks where
 * a compromised or hostile B2 endpoint returns an upload URL pointing at an
@@ -38845,6 +39016,7 @@ var ReauthCoalescer = class {
 *   2. Well-known internal hostnames (`localhost`, `metadata`,
 *      `metadata.google.internal`, `.internal`, `.local`).
 *   3. Hosts not matching any allowed suffix once the SDK is locked.
+*   4. Non-HTTPS URLs on otherwise allowed hosts.
 *
 * Users supplying a custom `transport` to `B2Client` bypass the guard. That
 * is their responsibility to document for their threat model.
@@ -38889,9 +39061,9 @@ var UrlGuard = class {
 	}
 	/**
 	* Validate `rawUrl` against the allow-list. Throws {@link B2SsrfError} if
-	* the URL points at a literal IP, a known-internal hostname, or a host
-	* outside the allowed suffixes. Permissive (no-op) when no suffixes have
-	* been configured yet.
+	* the URL points at a literal IP, a known-internal hostname, a host outside
+	* the allowed suffixes, or a non-HTTPS URL. Permissive (no-op) when no
+	* suffixes have been configured yet.
 	*
 	* @param rawUrl - The URL the caller is about to fetch.
 	*
@@ -38908,8 +39080,8 @@ var UrlGuard = class {
 		const host = parsed.hostname.toLowerCase();
 		if (isLiteralIp(host)) throw new B2SsrfError(`literal IP host not allowed by SSRF guard (use a hostname): ${host}`, rawUrl);
 		if (isInternalHostname(host)) throw new B2SsrfError(`internal hostname not allowed by SSRF guard: ${host}`, rawUrl);
-		if (hostMatchesAnyAllowedSuffix(host, this.allowedSuffixes)) return;
-		throw new B2SsrfError(`host outside allowed B2 realm: ${host} (allowed suffixes: ${this.allowedSuffixes.join(", ")})`, rawUrl);
+		if (!hostMatchesAnyAllowedSuffix(host, this.allowedSuffixes)) throw new B2SsrfError(`host outside allowed B2 realm: ${host} (allowed suffixes: ${this.allowedSuffixes.join(", ")})`, rawUrl);
+		if (parsed.protocol !== "https:") throw new B2SsrfError(`non-HTTPS URL not allowed by SSRF guard: ${parsed.protocol} on ${host}; use an HTTPS URL or a custom transport.`, rawUrl);
 	}
 };
 /**
@@ -38979,55 +39151,17 @@ function isInternalHostname(host) {
 	if (host.endsWith(".local")) return true;
 	return false;
 }
-//#endregion
 
 
 //# sourceMappingURL=url-guard.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/http/non-idempotent-mutations.js
-//#region src/http/non-idempotent-mutations.ts
-/** Partner API endpoints that must not be automatically replayed. */
-var PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINTS = [
-	"b2_create_group_member",
-	"b2_eject_group_member",
-	"b2_reserve_trial_create_account"
-];
-/** Computer Backup API endpoints that must not be automatically replayed. */
-var BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINTS = ["bz_delete_computer"];
-var PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET = new Set(PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINTS);
-var BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET = new Set(BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINTS);
-/**
-* Checks whether a Partner endpoint name is a non-idempotent mutation.
-*
-* @param endpoint - Partner endpoint name parsed from the request URL.
-*
-* @returns Whether the endpoint must opt out of automatic replay.
-*/
-function isPartnerNonIdempotentMutationEndpoint(endpoint) {
-	return endpoint !== void 0 && PARTNER_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET.has(endpoint);
-}
-/**
-* Checks whether a Computer Backup endpoint name is a non-idempotent mutation.
-*
-* @param endpoint - Computer Backup endpoint name parsed from the request URL.
-*
-* @returns Whether the endpoint must opt out of automatic replay.
-*/
-function isBackupNonIdempotentMutationEndpoint(endpoint) {
-	return endpoint !== void 0 && BACKUP_NON_IDEMPOTENT_MUTATION_ENDPOINT_SET.has(endpoint);
-}
-//#endregion
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/_virtual/_b2-sdk-version-json.js
+// \0b2-sdk-version-json
+var _b2_sdk_version_json_default = { "version": "0.6.0" };
 
 
-//# sourceMappingURL=non-idempotent-mutations.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/_virtual/_b2-sdk-version-json.js
-//#region \0b2-sdk-version-json
-var _b2_sdk_version_json_default = { "version": "0.5.0" };
-//#endregion
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/version.js
 
-
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/version.js
-
-//#region src/version.ts
+// src/version.ts
 /**
 * Current SDK version. Read directly from package.json so there is no
 * second-source-of-truth to keep in sync — bumping `version` in package.json
@@ -39088,13 +39222,12 @@ var isPublishedRelease = resolvedVersion.isPublishedRelease;
 function productVersion() {
 	return resolvedVersion.productVersion;
 }
-//#endregion
 
 
 //# sourceMappingURL=version.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/http/user-agent.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/http/user-agent.js
 
-//#region src/http/user-agent.ts
+// src/http/user-agent.ts
 /**
 * Stable identifier Backblaze can grep server logs for to find every request
 * issued by this SDK regardless of how the User-Agent comment evolves.
@@ -39188,18 +39321,17 @@ function getUserAgent(custom) {
 	const base = `${sdkProductToken()} (${parts.join("; ")})`;
 	return custom ? `${custom} ${base}` : base;
 }
-//#endregion
 
 
 //# sourceMappingURL=user-agent.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/http/transport.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/http/transport.js
 
 
 
 
 
 
-//#region src/http/transport.ts
+// src/http/transport.ts
 var REDIRECT_STATUSES = /* @__PURE__ */ new Set([
 	301,
 	302,
@@ -39667,25 +39799,23 @@ async function throwIfSignalAbortedAfterResponse(signal, response) {
 	} catch {}
 	throw reason;
 }
-//#endregion
 
 
 //# sourceMappingURL=transport.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/partner/redaction-placeholders.js
-//#region src/partner/redaction-placeholders.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/partner/redaction-placeholders.js
+// src/partner/redaction-placeholders.ts
 /** Placeholder used when a Partner token is serialized for logs or inspection. */
 var PARTNER_TOKEN_REDACTED = "[redacted Partner token]";
 /** Placeholder used when an application key secret is serialized for logs or inspection. */
 var APPLICATION_KEY_REDACTED = "[redacted application key]";
-//#endregion
 
 
 //# sourceMappingURL=redaction-placeholders.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/bucket-validation.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/bucket-validation.js
 
 
 
-//#region src/bucket-validation.ts
+// src/bucket-validation.ts
 var BUCKET_INFO_KEY_REGEX = new RegExp(BUCKET_INFO_KEY_PATTERN);
 var CORS_RULE_NAME_REGEX = new RegExp(CORS_RULE_NAME_PATTERN);
 var CORS_OPERATION_SET = new Set(CORS_ALLOWED_OPERATIONS);
@@ -39787,12 +39917,11 @@ function sumStringBytes(values) {
 function utf8ByteLength(value) {
 	return utf8Encoder.encode(value).byteLength;
 }
-//#endregion
 
 
 //# sourceMappingURL=bucket-validation.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/raw/url.js
-//#region src/raw/url.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/raw/url.js
+// src/raw/url.ts
 var SLASH = "/";
 var BACKSLASH = "\\";
 var VERSION_PREFIX = "v";
@@ -39898,11 +40027,10 @@ function b2Url(baseUrl, { prefix = "b2api", version, endpoint }) {
 	].filter((segment) => segment !== void 0).filter((segment) => segment.length > 0).join(SLASH);
 	return path.length === 0 ? base : `${base}/${path}`;
 }
-//#endregion
 
 
 //# sourceMappingURL=url.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/raw/index.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/raw/index.js
 
 
 
@@ -39911,7 +40039,8 @@ function b2Url(baseUrl, { prefix = "b2api", version, endpoint }) {
 
 
 
-//#region src/raw/index.ts
+
+// src/raw/index.ts
 /**
 * Low-level 1:1 bindings for every B2 native API endpoint.
 *
@@ -39919,6 +40048,9 @@ function b2Url(baseUrl, { prefix = "b2api", version, endpoint }) {
 * with fully typed request and response objects. No retry logic, no URL pooling,
 * no automatic reauthorization. Use this when you need precise control over
 * individual API calls; for most use cases prefer the high-level `B2Client`.
+* Returned authorization tokens remain directly readable through non-enumerable
+* accessors. Object spread and property enumeration omit them; use the response's
+* `*ResponseForPersistence` helper before trusted serialization.
 * SDK-built B2 native storage API URLs use `/b2api/v4`. JSON endpoints use
 * POST request bodies, including read/list endpoints whose API docs also show
 * GET query examples but document POST JSON compatibility.
@@ -40061,11 +40193,12 @@ var RawClient = class {
 	* @param realmUrl - The B2 realm URL to authenticate against.
 	* @param options - Optional request controls.
 	*
-	* @returns The authorization response with API URLs and credentials.
+	* @returns The authorization response with API URLs and credentials. Direct token access is
+	* unchanged; use `authorizeAccountResponseForPersistence` before trusted serialization.
 	*/
 	async authorizeAccount(applicationKeyId, applicationKey, realmUrl = "https://api.backblazeb2.com", options) {
 		assertSecureRealmUrl(realmUrl);
-		return normalizeAuthorizeAccountResponse(await (await this.transport.send({
+		const response = await this.transport.send({
 			url: b2Url(realmUrl, {
 				...B2_NATIVE_API,
 				endpoint: "b2_authorize_account"
@@ -40074,7 +40207,8 @@ var RawClient = class {
 			headers: { Authorization: `Basic ${btoa(`${applicationKeyId}:${applicationKey}`)}` },
 			...options?.signal !== void 0 ? { signal: options.signal } : {},
 			...options?.retry !== void 0 ? { retry: options.retry } : {}
-		})).json());
+		});
+		return redactAuthorizeAccountResponse(normalizeAuthorizeAccountResponse(await response.json()));
 	}
 	/**
 	* Calls {@link https://www.backblaze.com/apidocs/b2-create-bucket | b2_create_bucket}.
@@ -40130,10 +40264,11 @@ var RawClient = class {
 	* @param optionsOrSignal - Options bag or legacy abort signal.
 	* @param retry - Optional legacy per-request retry override.
 	*
-	* @returns The upload URL and authorization token.
+	* @returns The upload URL and authorization token. Use `getUploadUrlResponseForPersistence`
+	* before trusted serialization.
 	*/
 	async getUploadUrl(apiUrl, authToken, request, optionsOrSignal, retry) {
-		return this.postJson(apiUrl, authToken, "b2_get_upload_url", request, normalizeRawRequestOptions(optionsOrSignal, retry));
+		return redactGetUploadUrlResponse(await this.postJson(apiUrl, authToken, "b2_get_upload_url", request, normalizeRawRequestOptions(optionsOrSignal, retry)));
 	}
 	/**
 	* Implementation for both upload-file request-control signatures.
@@ -40271,10 +40406,11 @@ var RawClient = class {
 	* @param optionsOrSignal - Options bag or legacy abort signal.
 	* @param retry - Optional legacy per-request retry override.
 	*
-	* @returns The upload part URL and authorization token.
+	* @returns The upload part URL and authorization token. Diagnostics redact the token; use
+	* `getUploadPartUrlResponseForPersistence` from `@backblaze-labs/b2-sdk/raw` before trusted serialization.
 	*/
 	async getUploadPartUrl(apiUrl, authToken, request, optionsOrSignal, retry) {
-		return this.postJson(apiUrl, authToken, "b2_get_upload_part_url", request, normalizeRawRequestOptions(optionsOrSignal, retry));
+		return redactGetUploadPartUrlResponse(await this.postJson(apiUrl, authToken, "b2_get_upload_part_url", request, normalizeRawRequestOptions(optionsOrSignal, retry)));
 	}
 	/**
 	* Implementation for both upload-part request-control signatures.
@@ -40440,10 +40576,11 @@ var RawClient = class {
 	* @param authToken - The current session authorization token.
 	* @param request - The API request parameters.
 	*
-	* @returns The download authorization token for the specified file prefix.
+	* @returns The download authorization token for the specified file prefix. Use
+	* `downloadAuthorizationResponseForPersistence` before trusted serialization.
 	*/
 	async getDownloadAuthorization(apiUrl, authToken, request) {
-		return this.postJson(apiUrl, authToken, "b2_get_download_authorization", request);
+		return redactDownloadAuthorizationResponse(await this.postJson(apiUrl, authToken, "b2_get_download_authorization", request));
 	}
 	/**
 	* Calls {@link https://www.backblaze.com/apidocs/b2-create-key | b2_create_key}.
@@ -40654,11 +40791,10 @@ function applyLegalHoldHeader(headers, legalHold) {
 	if (!legalHold) return;
 	headers["X-Bz-File-Legal-Hold"] = legalHold;
 }
-//#endregion
 
 
 //# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/client.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/client.js
 
 
 
@@ -40674,7 +40810,8 @@ function applyLegalHoldHeader(headers, legalHold) {
 
 
 
-//#region src/client.ts
+
+// src/client.ts
 /**
 * High-level B2 client providing ergonomic access to buckets, files, and keys.
 *
@@ -40695,15 +40832,6 @@ var B2Client = class {
 	* Authorization state storage (tokens, URLs, capabilities). Custom stores
 	* should keep secrets out of enumerable properties so direct diagnostics and
 	* object spread do not expose them.
-	*
-	* This is a prototype accessor backed by a private field, not an own
-	* property. It has no setter: assigning `client.accountInfo` throws in strict
-	* mode, and a subclass cannot redeclare `accountInfo` as a field (TypeScript
-	* `TS2610`). Supply a custom store through the constructor's `accountInfo`
-	* option instead. Because it reads a private field, accessing it through a
-	* `Proxy` wrapper (for example Vue's `reactive(client)`) throws a
-	* private-member `TypeError` — keep `B2Client` instances outside reactive
-	* proxy wrappers and read `client.accountInfo` on the instance directly.
 	*
 	* @returns The configured authorization state store.
 	*/
@@ -40768,13 +40896,14 @@ var B2Client = class {
 	*
 	* @param options - Optional request controls.
 	*
-	* @returns The authorization response containing tokens, URLs, and capabilities.
+	* @returns The authorization response containing tokens, URLs, and capabilities. Direct token
+	* access is preserved; use `authorizeAccountResponseForPersistence` before trusted serialization.
 	*/
 	async authorize(options) {
 		throwIfSignalAborted(options?.signal);
 		const auth = await this.raw.authorizeAccount(this.applicationKeyId, this.#applicationKey, this.realmUrl, options?.signal !== void 0 ? { signal: options.signal } : void 0);
 		throwIfSignalAborted(options?.signal);
-		this.#accountInfo.setAuth(auth);
+		this.#accountInfo.setAuth(authorizeAccountResponseForPersistence(auth));
 		this.lockUrlGuard(auth);
 		return auth;
 	}
@@ -40970,7 +41099,6 @@ function bindAccountInfoAuthContext(accountInfo, realmUrl, applicationKeyId) {
 	accountInfo.setApplicationKeyId?.(applicationKeyId);
 	accountInfo.setRealmUrl?.(realmUrl);
 }
-//#endregion
 
 
 //# sourceMappingURL=client.js.map
@@ -42355,14 +42483,14 @@ async function hasVisibleUploadAfter(bucket, prefix, startFileName) {
     return false;
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/s3/index.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/s3/index.js
 
 
 
 
 
 
-//#region src/s3/index.ts
+// src/s3/index.ts
 var HTTP_HEADER_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 var HTTP_MEDIA_TYPE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\/[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 var DEFAULT_NATIVE_DOWNLOAD_URL_EXPIRES_IN = 3600;
@@ -42704,7 +42832,6 @@ function isBrowserExecutableContentType(mediaType) {
 function isTrustedNativeDownloadHost(hostname) {
 	return TRUSTED_NATIVE_DOWNLOAD_HOST_SUFFIXES.some((suffix) => hostMatchesAllowedSuffix(hostname, suffix));
 }
-//#endregion
 
 
 //# sourceMappingURL=index.js.map
@@ -42950,8 +43077,8 @@ async function retentionCommand(bucket, inputs) {
     }
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/file-source.js
-//#region src/streams/file-source.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/streams/file-source.js
+// src/streams/file-source.ts
 var FILE_STREAM_CHUNK_SIZE = 16777216;
 var FILE_SOURCE_INTERNAL = Symbol("FileSource.internal");
 /** @internal */
@@ -43233,12 +43360,52 @@ function constructFileSourceFromIdentity(path, identity) {
 		identity
 	}]);
 }
-//#endregion
 
 
 //# sourceMappingURL=file-source.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/actions/index.js
-//#region src/sync/actions/index.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/util/error-reason.js
+
+// src/util/error-reason.ts
+/**
+* Formats an unknown error for public diagnostics without leaking filesystem paths.
+*
+* @param err - Unknown thrown value.
+*
+* @returns A stable, sanitized reason.
+*/
+function sanitizeErrorReason(err) {
+	const error = toError(err);
+	const code = error.code;
+	if (typeof code === "string" && code.length > 0) {
+		const reason = cleanReason(code);
+		if (reason.length > 0) return reason;
+	}
+	const message = cleanReason(error.message);
+	if (message.length > 0 && !/[\\/]/.test(message)) return message;
+	const name = cleanReason(error.name);
+	if (name.length > 0) return name;
+	return "Error";
+}
+function cleanReason(value) {
+	let cleaned = "";
+	let sawNonWhitespace = false;
+	for (const char of value) {
+		const code = char.charCodeAt(0);
+		if (code < 32 || code === 127) continue;
+		if (!sawNonWhitespace) {
+			if (char.trim().length === 0) continue;
+			sawNonWhitespace = true;
+		}
+		cleaned += char;
+		if (cleaned.length >= 200) break;
+	}
+	return cleaned.trimEnd();
+}
+
+
+//# sourceMappingURL=error-reason.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/actions/index.js
+// src/sync/actions/index.ts
 /** Uploads a local file to B2. */
 var UploadAction = class {
 	relativePath;
@@ -43471,12 +43638,1252 @@ var SkipAction = class {
 		};
 	}
 };
-//#endregion
 
 
 //# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/regexp-safety.js
-//#region src/sync/regexp-safety.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/sha1-options.js
+// src/sync/sha1-options.ts
+/** Default idle/no-progress timeout for SHA-1 reads. */
+var DEFAULT_SHA1_IDLE_TIMEOUT_MILLIS = 3e4;
+/** Default absolute deadline for one untrusted B2 SHA-1 verification read. */
+var DEFAULT_SHA1_VERIFICATION_TIMEOUT_MILLIS = 3e5;
+/**
+* Normalizes a user-provided SHA-1 timeout value.
+*
+* @param value - Optional timeout in milliseconds.
+* @param defaultValue - Default timeout when the value is missing or invalid.
+*
+* @returns A positive integer timeout in milliseconds.
+*/
+function normalizeSha1TimeoutMillis(value, defaultValue = DEFAULT_SHA1_IDLE_TIMEOUT_MILLIS) {
+	if (value === void 0 || !Number.isFinite(value) || value < 1) return defaultValue;
+	return Math.floor(value);
+}
+
+
+//# sourceMappingURL=sha1-options.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/b2-sha1-reader.js
+
+
+
+// src/sync/b2-sha1-reader.ts
+var MAX_CONSECUTIVE_EMPTY_READ_CHUNKS = 1024;
+/**
+* Reads one non-empty stream chunk with an idle timeout and optional abort signal.
+* Empty chunks are not progress; too many consecutive empty chunks fail with the
+* same stalled-read diagnostic used for pending reads.
+*
+* @param reader - Locked reader to read from.
+* @param timeoutMillis - Idle timeout in milliseconds for this read.
+* @param stalledMessage - Error message used when the read makes no progress.
+* @param signal - Optional abort signal to observe while reading.
+*
+* @returns The next stream read result.
+*
+* @internal
+*/
+async function readStreamChunkWithTimeout(reader, timeoutMillis, stalledMessage, signal) {
+	let emptyChunks = 0;
+	while (true) {
+		const result = await readRawStreamChunkWithTimeout(reader, timeoutMillis, stalledMessage, signal);
+		if (result.done || result.value.byteLength > 0) return result;
+		emptyChunks += 1;
+		if (emptyChunks > MAX_CONSECUTIVE_EMPTY_READ_CHUNKS) throw new Error(stalledMessage);
+	}
+}
+async function readRawStreamChunkWithTimeout(reader, timeoutMillis, stalledMessage, signal) {
+	throwIfSignalAborted(signal);
+	let timeout;
+	let removeAbortListener;
+	const readPromise = reader.read();
+	const timeoutPromise = timeoutMillis === Number.POSITIVE_INFINITY ? void 0 : new Promise((_, reject) => {
+		timeout = setTimeout(() => {
+			reject(new Error(stalledMessage));
+		}, timeoutMillis);
+	});
+	const abortPromise = signal === void 0 ? void 0 : new Promise((_, reject) => {
+		const onAbort = () => {
+			reject(abortReason(signal));
+		};
+		signal.addEventListener("abort", onAbort, { once: true });
+		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
+		if (signal.aborted) onAbort();
+	});
+	try {
+		if (timeoutPromise === void 0 && abortPromise === void 0) return await readPromise;
+		const candidates = [readPromise];
+		if (timeoutPromise !== void 0) candidates.push(timeoutPromise);
+		if (abortPromise !== void 0) candidates.push(abortPromise);
+		return await Promise.race(candidates);
+	} finally {
+		if (timeout !== void 0) clearTimeout(timeout);
+		removeAbortListener?.();
+		readPromise.catch(() => {});
+	}
+}
+/**
+* Hashes a B2 response body as SHA-1 with idle timeout, abort, and size checks.
+*
+* @param body - Response body stream to hash.
+* @param signal - Optional abort signal to observe while reading.
+* @param options - Optional timeout and byte-count limits.
+*
+* @returns The computed SHA-1 and number of bytes read.
+*
+* @internal
+*/
+async function hashReadableStreamSha1(body, signal, options) {
+	const hash = new IncrementalSha1();
+	const reader = body.getReader();
+	const idleTimeoutMillis = options?.idleTimeoutMillis ?? normalizeSha1TimeoutMillis(void 0);
+	const maxBytes = options?.maxBytes ?? Number.POSITIVE_INFINITY;
+	const expectedBytes = options?.expectedBytes;
+	let bytesRead = 0;
+	try {
+		while (true) {
+			const { done, value } = await readStreamChunkWithTimeout(reader, idleTimeoutMillis, `sha1 B2 read stalled for ${idleTimeoutMillis} ms`, signal);
+			if (done) break;
+			bytesRead += value.byteLength;
+			if (bytesRead > maxBytes) throw new Error(`sha1 B2 read exceeded ${maxBytes} byte verification budget`);
+			await hash.update(value);
+		}
+		if (expectedBytes !== void 0 && bytesRead !== expectedBytes) throw new Error(`sha1 B2 read ended after ${bytesRead} bytes, expected ${expectedBytes}`);
+		return {
+			contentSha1: await hash.digest(),
+			bytesRead
+		};
+	} catch (err) {
+		reader.cancel(err).catch(() => {});
+		throw err;
+	} finally {
+		reader.releaseLock();
+	}
+}
+/**
+* Applies an absolute verification deadline while forwarding parent aborts.
+*
+* @param signal - Optional parent abort signal.
+* @param timeoutMillis - Absolute deadline in milliseconds.
+* @param run - Operation to run with the derived deadline signal.
+*
+* @returns The operation result.
+*
+* @internal
+*/
+async function withSha1VerificationDeadline(signal, timeoutMillis, run) {
+	const controller = new AbortController();
+	const abortFromParent = () => controller.abort(signal?.reason);
+	if (signal?.aborted) abortFromParent();
+	signal?.addEventListener("abort", abortFromParent, { once: true });
+	let timeout;
+	const timeoutPromise = new Promise((_, reject) => {
+		timeout = setTimeout(() => {
+			const error = /* @__PURE__ */ new Error(`sha1 B2 verification exceeded ${timeoutMillis} ms`);
+			controller.abort(error);
+			reject(error);
+		}, timeoutMillis);
+	});
+	const runPromise = run(controller.signal);
+	try {
+		return await Promise.race([runPromise, timeoutPromise]);
+	} finally {
+		if (timeout !== void 0) clearTimeout(timeout);
+		signal?.removeEventListener("abort", abortFromParent);
+		runPromise.catch(() => {});
+	}
+}
+/**
+* Bounds B2 SHA-1 verification downloads to the selected object's size and optional ceiling.
+*
+* @param contentLength - Selected B2 object byte length.
+* @param ceiling - Optional lower verification budget.
+*
+* @returns The byte budget to enforce.
+*
+* @internal
+*/
+function normalizeSha1VerificationMaxBytes(contentLength, ceiling) {
+	const contentBudget = Math.max(0, Math.floor(contentLength));
+	if (ceiling === void 0) return contentBudget;
+	if (!Number.isFinite(ceiling) || ceiling < 0) return contentBudget;
+	return Math.min(contentBudget, Math.floor(ceiling));
+}
+
+
+//# sourceMappingURL=b2-sha1-reader.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/filesystem-errors.js
+
+// src/sync/filesystem-errors.ts
+/**
+* Formats local filesystem errors without including host filesystem paths.
+* @param err - Unknown filesystem error.
+*
+* @returns A path-independent code or error name.
+*/
+function localFilesystemErrorReason(err) {
+	const error = toError(err);
+	const code = cleanFilesystemErrorPart(error.code);
+	if (code !== "") return code;
+	const name = cleanFilesystemErrorPart(error.name);
+	if (name !== "") return name;
+	return "Error";
+}
+function cleanFilesystemErrorPart(value) {
+	if (typeof value !== "string") return "";
+	let cleaned = "";
+	for (const char of value) {
+		const code = char.charCodeAt(0);
+		if (code < 32 || code === 127) continue;
+		cleaned += char;
+		if (cleaned.length >= 80) break;
+	}
+	const trimmed = cleaned.trim();
+	return /[\\/]/.test(trimmed) ? "" : trimmed;
+}
+
+
+//# sourceMappingURL=filesystem-errors.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/path-safety.js
+// src/sync/path-safety.ts
+var RESERVED_SYNC_TEMP_FILE_RE = /^\.b2sdk-[0-9a-f]{24}-[^/\\]+-[0-9a-f]{32}\.partial$/i;
+var UUID_HEX_RE = /^[0-9a-f]{32}$/i;
+/**
+* Checks whether a basename is reserved for SDK-owned sync partial files.
+* @param name - Basename to inspect.
+*
+* @returns Whether the basename matches the SDK reserved partial-file pattern.
+*
+* @internal
+*/
+function isReservedSyncTempFileName(name) {
+	return RESERVED_SYNC_TEMP_FILE_RE.test(name);
+}
+/**
+* Rejects sync paths whose basename is reserved for SDK-owned temporary files.
+* @param relativePath - Sync-relative path using slash separators.
+*
+* @throws If any path segment uses the SDK's reserved temporary-file pattern.
+*
+* @internal
+*/
+function assertSyncPathAllowed(relativePath) {
+	if (relativePath.split(/[\\/]+/).filter(Boolean).some((part) => isReservedSyncTempFileName(part))) throw new Error(`Sync path uses reserved SDK temporary-file name: ${relativePath}`);
+}
+/**
+* Creates a download staging basename inside the SDK-reserved temp namespace.
+* @param finalName - Final destination basename.
+* @param uuid - UUID used to make the temp basename unique.
+*
+* @returns A basename that local and B2 scanners reject as SDK-owned temp data.
+*
+* @throws If the provided UUID cannot be normalized to 32 hex characters.
+*
+* @internal
+*/
+function makeReservedSyncTempFileName(finalName, uuid) {
+	if (finalName.length === 0 || /[\\/]/.test(finalName)) throw new Error("invalid sync temporary-file basename");
+	const hex = uuid.replaceAll("-", "").toLowerCase();
+	if (!UUID_HEX_RE.test(hex)) throw new Error("invalid sync temporary-file nonce");
+	return `.b2sdk-${hex.slice(0, 24)}-${finalName}-${hex}.partial`;
+}
+/**
+* Validates B2 relative names before they are materialized on a local filesystem.
+*
+* @param relPath - B2-style relative path.
+*
+* @returns Validated path segments.
+*
+* @throws When the path is empty, absolute, platform-ambiguous, or contains traversal.
+*
+* @internal
+*/
+function safeRelativePathSegments(relPath) {
+	assertSyncPathAllowed(relPath);
+	if (relPath.length === 0 || relPath.includes("\0") || relPath.includes("\\") || relPath.startsWith("/") || /^[A-Za-z]:/.test(relPath)) throw new Error("unsafe local destination path");
+	const segments = relPath.split("/");
+	if (segments.some((segment) => segment.length === 0 || segment === "." || segment === ".." || segment.includes(":") || segment.endsWith(".") || segment.endsWith(" ") || WINDOWS_RESERVED_NAME.test(segment))) throw new Error("unsafe local destination path");
+	return segments;
+}
+var WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(?:\..*)?$/i;
+/**
+* Throws if {@link target} is outside {@link root} or names the root itself.
+*
+* @param root - Resolved filesystem root.
+* @param target - Candidate path to validate.
+* @param path - Node path module.
+*
+* @throws When the target is outside the root or equal to the root.
+*
+* @internal
+*/
+function assertPathInsideRoot(root, target, path) {
+	const relative = path.relative(root, target);
+	if (relative.length === 0 || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) throw new Error("unsafe local destination path");
+}
+/**
+* Returns the platform's no-follow open flag when available.
+*
+* @param constants - Node filesystem constants.
+*
+* @returns The `O_NOFOLLOW` bit or `0`.
+*
+* @internal
+*/
+function noFollowFlag(constants) {
+	return constants.O_NOFOLLOW ?? 0;
+}
+/**
+* Checks whether an unknown thrown value has a specific Node error code.
+*
+* @param err - Unknown thrown value.
+* @param code - Expected Node error code.
+*
+* @returns True when the value exposes the expected code.
+*
+* @internal
+*/
+function hasErrorCode(err, code) {
+	return err.code === code;
+}
+
+
+//# sourceMappingURL=path-safety.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/download-staging.js
+
+
+// src/sync/download-staging.ts
+/** @internal */
+var DOWNLOAD_STAGING_DIRECTORY_NAME = ".b2sdk-download-staging";
+/** @internal */
+var DOWNLOAD_STAGING_MARKER_NAME = ".b2sdk-staging-marker.partial";
+var CANONICAL_DOWNLOAD_STAGING_DIRECTORY_NAME = canonicalLocalFilesystemSegment(DOWNLOAD_STAGING_DIRECTORY_NAME);
+var DOWNLOAD_STAGING_ENTRY_SUFFIX = ".download";
+var STALE_DOWNLOAD_STAGING_AGE_MS = 864e5;
+var MAX_STAGING_CLEANUP_CONCURRENCY = 8;
+var MAX_CLEANUP_WARNING_ENTRIES = 3;
+/** @internal */
+var DOWNLOAD_STAGING_ACTIVITY_ENTRY_LIMIT = 1024;
+var reapedManagedDirectories = /* @__PURE__ */ new Map();
+var activeManagedDirectoryCreations = /* @__PURE__ */ new Map();
+/** @internal */
+var downloadStagingTestHooks = {};
+/**
+* Checks whether a single path segment matches the SDK-managed staging directory name.
+* @param segment - Candidate path segment.
+*
+* @returns True when the segment is the reserved staging directory name under
+* local filesystem canonicalization.
+*
+* @internal
+*/
+function isDownloadStagingDirectorySegment(segment) {
+	return segment !== void 0 && canonicalLocalFilesystemSegment(segment) === CANONICAL_DOWNLOAD_STAGING_DIRECTORY_NAME;
+}
+/**
+* Creates a private SDK-managed staging directory under a local sync root.
+* @param rootRealPath - Resolved local sync root path.
+* @param path - Node path module used for platform-specific path operations.
+* @param randomUUID - UUID provider used to create unique staging entries.
+* @param statForDeviceCheck - Stat function used to verify filesystem devices.
+* @param beforeStagingMarkerWrite - Test hook called before marker creation.
+* @param activityEntryLimit - Maximum entry count inspected for stale staging activity.
+* @param afterManagedStagingMarkerWrite - Test hook called after managed-root marker creation.
+*
+* @returns The resolved managed and per-run staging directory paths.
+*
+* @internal
+*/
+async function createDownloadStagingDirectory(rootRealPath, path, randomUUID, statForDeviceCheck, beforeStagingMarkerWrite, activityEntryLimit = DOWNLOAD_STAGING_ACTIVITY_ENTRY_LIMIT, afterManagedStagingMarkerWrite) {
+	const { chmod, lstat, mkdir, readdir, realpath, rm } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const managedDirectory = path.join(rootRealPath, DOWNLOAD_STAGING_DIRECTORY_NAME);
+	const releaseManagedDirectoryCreation = retainDownloadStagingRootCreation(managedDirectory);
+	try {
+		try {
+			await mkdir(managedDirectory, { mode: PRIVATE_DOWNLOAD_DIRECTORY_MODE });
+		} catch (err) {
+			if (!hasErrorCode(err, "EEXIST")) throw err;
+		}
+		if (!(await lstat(managedDirectory)).isDirectory()) throw new Error(`unsafe local destination path: ${DOWNLOAD_STAGING_DIRECTORY_NAME} is not a directory`);
+		const realManagedDirectory = await realpath(managedDirectory);
+		assertPathInsideRoot(rootRealPath, realManagedDirectory, path);
+		await assertDownloadPathSameDevice(rootRealPath, realManagedDirectory, statForDeviceCheck, "unsafe local destination path: cannot stage download across filesystems");
+		if (!await isManagedDownloadStagingRoot(realManagedDirectory)) {
+			if ((await readdir(realManagedDirectory)).length > 0 && !await isManagedDownloadStagingRoot(realManagedDirectory)) throw new Error(`unsafe local destination path: ${DOWNLOAD_STAGING_DIRECTORY_NAME} is reserved for SDK download staging`);
+		}
+		await beforeStagingMarkerWrite?.(realManagedDirectory);
+		await writeStagingMarker(realManagedDirectory, path);
+		await afterManagedStagingMarkerWrite?.(realManagedDirectory);
+		/* v8 ignore next -- best-effort chmod */
+		await chmod(realManagedDirectory, PRIVATE_DOWNLOAD_DIRECTORY_MODE).catch(() => {});
+		await reapStaleDownloadStagingDirectoriesOnce(realManagedDirectory, path, Date.now(), activityEntryLimit);
+		const stagingDirectory = path.join(realManagedDirectory, `${Date.now()}-${randomUUID()}${DOWNLOAD_STAGING_ENTRY_SUFFIX}`);
+		await mkdir(stagingDirectory, { mode: PRIVATE_DOWNLOAD_DIRECTORY_MODE });
+		/* v8 ignore next -- best-effort chmod */
+		await chmod(stagingDirectory, PRIVATE_DOWNLOAD_DIRECTORY_MODE).catch(() => {});
+		try {
+			const realStagingDirectory = await realpath(stagingDirectory);
+			assertPathInsideRoot(realManagedDirectory, realStagingDirectory, path);
+			await assertDownloadPathSameDevice(rootRealPath, realStagingDirectory, statForDeviceCheck, "unsafe local destination path: cannot stage download across filesystems");
+			await beforeStagingMarkerWrite?.(realStagingDirectory);
+			await writeStagingMarker(realStagingDirectory, path);
+			return {
+				managedDirectory: realManagedDirectory,
+				stagingDirectory: realStagingDirectory
+			};
+		} catch (err) {
+			/* v8 ignore next -- best-effort cleanup */
+			await rm(stagingDirectory, {
+				recursive: true,
+				force: true
+			}).catch(() => {});
+			throw err;
+		}
+	} finally {
+		releaseManagedDirectoryCreation();
+	}
+}
+/**
+* Removes the SDK root marker and the now-empty SDK-managed staging root
+* once all per-run `.download` entries are gone.
+* @param rootRealPath - Resolved local sync root path.
+* @param managedDirectory - Resolved SDK-managed staging root path.
+* @param path - Node path module used for platform-specific path operations.
+*
+* @internal
+*/
+async function removeDownloadStagingRootMarkerAndDirectory(rootRealPath, managedDirectory, path) {
+	try {
+		await removeDownloadStagingRootMarkerAndDirectoryCore(rootRealPath, managedDirectory, path);
+	} catch (err) {
+		emitCleanupWarning(`failed to remove B2 SDK download staging root: ${localFilesystemErrorReason(err)}`);
+	}
+}
+async function removeDownloadStagingRootMarkerAndDirectoryCore(rootRealPath, managedDirectory, path) {
+	const { lstat, readdir, realpath, rmdir, unlink } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	if (downloadStagingRootCreationIsActive(managedDirectory)) return;
+	const managedStats = await lstat(managedDirectory).catch((err) => {
+		if (hasErrorCode(err, "ENOENT")) return void 0;
+		throw err;
+	});
+	if (managedStats === void 0 || !managedStats.isDirectory()) return;
+	const realManagedDirectory = await realpath(managedDirectory).catch((err) => {
+		if (hasErrorCode(err, "ENOENT")) return void 0;
+		throw err;
+	});
+	if (realManagedDirectory === void 0) return;
+	assertPathInsideRoot(rootRealPath, realManagedDirectory, path);
+	if (downloadStagingRootCreationIsActive(realManagedDirectory)) return;
+	const markerPath = path.join(realManagedDirectory, DOWNLOAD_STAGING_MARKER_NAME);
+	if ((await lstat(markerPath).catch((err) => {
+		if (hasErrorCode(err, "ENOENT")) return void 0;
+		throw err;
+	}))?.isFile() !== true) return;
+	await downloadStagingTestHooks.afterCleanupMarkerStat?.(realManagedDirectory);
+	const entries = await readdir(realManagedDirectory, { withFileTypes: true }).catch((err) => {
+		if (hasErrorCode(err, "ENOENT")) return void 0;
+		throw err;
+	});
+	if (entries === void 0) return;
+	if (entries.length !== 1 || entries[0]?.name !== ".b2sdk-staging-marker.partial") return;
+	if (await realpath(managedDirectory).catch(() => void 0) !== realManagedDirectory) return;
+	if (downloadStagingRootCreationIsActive(realManagedDirectory)) return;
+	await downloadStagingTestHooks.beforeCleanupMarkerUnlink?.(markerPath);
+	if (!await unlink(markerPath).then(() => true).catch((err) => {
+		if (hasErrorCode(err, "ENOENT")) return false;
+		throw err;
+	})) return;
+	try {
+		await rmdir(realManagedDirectory);
+	} catch (err) {
+		if (hasErrorCode(err, "ENOENT")) return;
+		if (hasErrorCode(err, "ENOTEMPTY") || hasErrorCode(err, "EEXIST")) {
+			await restoreDownloadStagingRootMarker(realManagedDirectory, path);
+			return;
+		}
+		await restoreDownloadStagingRootMarker(realManagedDirectory, path).catch((restoreErr) => {
+			emitCleanupWarning(`failed to restore B2 SDK download staging marker: ${localFilesystemErrorReason(restoreErr)}`);
+		});
+		throw err;
+	}
+}
+/**
+* Returns true when a scan-root entry is an SDK-managed download staging root.
+* @param directory - Candidate directory to inspect.
+*
+* @returns True when the directory contains SDK staging markers.
+*
+* @internal
+*/
+async function isManagedDownloadStagingRoot(directory) {
+	const { lstat, readdir } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const path = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6760, 19));
+	try {
+		if ((await lstat(path.join(directory, ".b2sdk-staging-marker.partial"))).isFile()) return true;
+	} catch (err) {
+		if (!hasErrorCode(err, "ENOENT")) return false;
+	}
+	let entries;
+	try {
+		entries = await readdir(directory, { withFileTypes: true });
+	} catch {
+		return false;
+	}
+	for (const entry of entries) {
+		if (!entry.isDirectory() || !entry.name.endsWith(DOWNLOAD_STAGING_ENTRY_SUFFIX)) continue;
+		try {
+			if ((await lstat(path.join(directory, entry.name, ".b2sdk-staging-marker.partial"))).isFile()) return true;
+		} catch {}
+	}
+	return false;
+}
+var PRIVATE_DOWNLOAD_FILE_MODE = 384;
+var PRIVATE_DOWNLOAD_DIRECTORY_MODE = 448;
+async function writeStagingMarker(directory, path) {
+	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
+	const { lstat, open } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const markerPath = path.join(directory, DOWNLOAD_STAGING_MARKER_NAME);
+	let handle;
+	try {
+		handle = await open(markerPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollowFlag(constants), PRIVATE_DOWNLOAD_FILE_MODE);
+		/* v8 ignore next -- best-effort chmod */
+		await handle.chmod(PRIVATE_DOWNLOAD_FILE_MODE).catch(() => {});
+	} catch (err) {
+		if (hasErrorCode(err, "EEXIST") || 
+		/* v8 ignore next -- ELOOP depends on platform-specific O_NOFOLLOW behavior */
+		hasErrorCode(err, "ELOOP")) {
+			if ((await lstat(markerPath).catch(() => void 0))?.isFile() === true) return;
+			throw new Error("unsafe local destination path: staging marker is not a regular file");
+		}
+		throw err;
+	} finally {
+		/* v8 ignore next -- best-effort close */
+		await handle?.close().catch(() => {});
+	}
+}
+function retainDownloadStagingRootCreation(managedDirectory) {
+	activeManagedDirectoryCreations.set(managedDirectory, (activeManagedDirectoryCreations.get(managedDirectory) ?? 0) + 1);
+	return () => {
+		const count = activeManagedDirectoryCreations.get(managedDirectory);
+		/* v8 ignore next -- releases are paired with retains in a single closure */
+		if (count === void 0 || count <= 1) activeManagedDirectoryCreations.delete(managedDirectory);
+		else activeManagedDirectoryCreations.set(managedDirectory, count - 1);
+	};
+}
+function downloadStagingRootCreationIsActive(managedDirectory) {
+	return activeManagedDirectoryCreations.has(managedDirectory);
+}
+async function restoreDownloadStagingRootMarker(managedDirectory, path) {
+	const { lstat, realpath } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	if ((await lstat(managedDirectory).catch(() => void 0))?.isDirectory() !== true) return;
+	if (await realpath(managedDirectory).catch(() => void 0) !== managedDirectory) return;
+	await writeStagingMarker(managedDirectory, path);
+}
+/**
+* Verifies that a candidate path is on the same filesystem device as the root.
+* @param rootRealPath - Resolved local sync root path.
+* @param candidateRealPath - Resolved candidate path to compare.
+* @param statForDeviceCheck - Stat function used to read device IDs.
+* @param message - Error message used when devices differ.
+*
+* @internal
+*/
+async function assertDownloadPathSameDevice(rootRealPath, candidateRealPath, statForDeviceCheck, message) {
+	const [rootStats, candidateStats] = await Promise.all([statForDeviceCheck(rootRealPath), statForDeviceCheck(candidateRealPath)]);
+	if (rootStats.dev !== candidateStats.dev) throw new Error(message);
+}
+async function reapStaleDownloadStagingDirectoriesOnce(managedDirectory, path, nowMillis, activityEntryLimit) {
+	const previous = reapedManagedDirectories.get(managedDirectory);
+	if (previous !== void 0) {
+		await previous;
+		return;
+	}
+	const next = reapStaleDownloadStagingDirectories(managedDirectory, path, nowMillis, activityEntryLimit).finally(() => {
+		/* v8 ignore next -- this map entry cannot be replaced until the current cleanup settles */
+		if (reapedManagedDirectories.get(managedDirectory) === next) reapedManagedDirectories.delete(managedDirectory);
+	});
+	reapedManagedDirectories.set(managedDirectory, next);
+	await next;
+}
+async function reapStaleDownloadStagingDirectories(managedDirectory, path, nowMillis, activityEntryLimit) {
+	const { readdir, realpath, rm } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	let entries;
+	try {
+		entries = await readdir(managedDirectory, { withFileTypes: true });
+	} catch (err) {
+		/* v8 ignore next -- concurrent managed-root removal is a filesystem race without a stable hook */
+		if (hasErrorCode(err, "ENOENT")) return;
+		/* v8 ignore next -- platform-specific root permission failures cannot be simulated portably */
+		emitCleanupWarning(`failed to inspect B2 SDK download staging entries: ${localFilesystemErrorReason(err)}`);
+		return;
+	}
+	const cleanupErrors = [];
+	await forEachWithConcurrency(entries, MAX_STAGING_CLEANUP_CONCURRENCY, async (entry) => {
+		if (!entry.isDirectory() || !entry.name.endsWith(DOWNLOAD_STAGING_ENTRY_SUFFIX)) return;
+		const candidate = path.join(managedDirectory, entry.name);
+		const activity = await readManagedStagingEntryActivity(candidate, path, activityEntryLimit);
+		if (activity === void 0 || !stagingActivityIsStale(activity, nowMillis)) return;
+		const realCandidate = await realpath(candidate).catch(() => {
+			cleanupErrors.push({
+				entryName: entry.name,
+				operation: "inspect"
+			});
+		});
+		/* v8 ignore next -- requires a concurrent delete between activity read and realpath */
+		if (realCandidate === void 0) return;
+		try {
+			assertPathInsideRoot(managedDirectory, realCandidate, path);
+			const latestActivity = await readManagedStagingEntryActivity(candidate, path, activityEntryLimit);
+			if (latestActivity === void 0 || latestActivity.signature !== activity.signature || !stagingActivityIsStale(latestActivity, nowMillis))
+ /* v8 ignore next -- requires concurrent writes between the first and second activity reads */
+			return;
+			await rm(realCandidate, {
+				recursive: true,
+				force: true
+			});
+		} catch {
+			cleanupErrors.push({
+				entryName: entry.name,
+				operation: "remove"
+			});
+		}
+	});
+	if (cleanupErrors.length > 0) {
+		const noun = cleanupErrors.length === 1 ? "entry" : "entries";
+		emitCleanupWarning(`failed to reap ${cleanupErrors.length} stale B2 SDK download staging ${noun}: ${cleanupErrors.slice(0, MAX_CLEANUP_WARNING_ENTRIES).map(formatCleanupWarning).join("; ")}`);
+	}
+}
+async function readManagedStagingEntryActivity(candidate, path, activityEntryLimit) {
+	const { lstat, readdir } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	try {
+		const [directoryStats, markerStats] = await Promise.all([lstat(candidate), lstat(path.join(candidate, DOWNLOAD_STAGING_MARKER_NAME))]);
+		if (!directoryStats.isDirectory() || !markerStats.isFile()) return void 0;
+		const entries = await readdir(candidate, { withFileTypes: true });
+		if (entries.length > activityEntryLimit) return void 0;
+		const statsParts = [`.:${stagingStatsSignature(directoryStats)}`, `${DOWNLOAD_STAGING_MARKER_NAME}:${stagingStatsSignature(markerStats)}`];
+		let newestActivityMs = Math.max(stagingStatsActivityMs(directoryStats), stagingStatsActivityMs(markerStats));
+		for (const entry of [...entries].sort(compareDirectoryEntriesByName)) {
+			const stats = await lstat(path.join(candidate, entry.name));
+			statsParts.push(`${entry.name}:${stagingStatsSignature(stats)}`);
+			newestActivityMs = Math.max(newestActivityMs, stagingStatsActivityMs(stats));
+		}
+		return {
+			newestActivityMs,
+			signature: statsParts.join("|")
+		};
+	} catch {
+		return;
+	}
+}
+function compareDirectoryEntriesByName(a, b) {
+	if (a.name < b.name) return -1;
+	if (a.name > b.name) return 1;
+	/* v8 ignore next -- duplicate directory names cannot occur in a single readdir result */
+	return 0;
+}
+function stagingStatsActivityMs(stats) {
+	return stats.mtimeMs;
+}
+function stagingStatsSignature(stats) {
+	return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
+}
+function stagingActivityIsStale(activity, nowMillis) {
+	return nowMillis - activity.newestActivityMs >= STALE_DOWNLOAD_STAGING_AGE_MS;
+}
+function formatCleanupWarning(error) {
+	return `${error.operation} ${safeWarningName(error.entryName)}`;
+}
+function safeWarningName(name) {
+	const chars = Array.from(name);
+	const bounded = chars.slice(0, 80).join("");
+	const suffix = chars.length > 80 ? "..." : "";
+	return JSON.stringify(`${bounded.replace(/[^A-Za-z0-9._-]/g, "?")}${suffix}`);
+}
+function canonicalLocalFilesystemSegment(segment) {
+	return segment.normalize("NFC").toLocaleLowerCase("en-US");
+}
+async function forEachWithConcurrency(items, concurrency, fn) {
+	let index = 0;
+	const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+		while (index < items.length) {
+			const item = items[index];
+			index += 1;
+			await fn(item);
+		}
+	});
+	await Promise.all(workers);
+}
+function emitCleanupWarning(message) {
+	globalThis.process?.emitWarning?.(message, { code: "B2SDK_DOWNLOAD_STAGING_CLEANUP_FAILED" });
+}
+
+
+//# sourceMappingURL=download-staging.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-file-identity.js
+// src/sync/local-file-identity.ts
+/**
+* Converts Node file stats into the sync scanner's persisted identity shape.
+* @param stats - Node file stats to convert.
+*
+* @returns The scanner identity stored with a local sync path.
+*
+* @internal
+*/
+function localFileIdentityFromStats(stats) {
+	return {
+		deviceId: stats.dev,
+		inode: stats.ino,
+		size: stats.size,
+		modTimeMillis: Math.floor(stats.mtimeMs),
+		changeTimeMillis: Math.floor(stats.ctimeMs)
+	};
+}
+/**
+* Verifies that current local stats still match a previously scanned regular file.
+* @param stats - Current filesystem stats for the candidate file.
+* @param path - Previously scanned local sync path.
+* @param operation - Operation name used in mutation diagnostics.
+* @param options - Platform and ctime comparison overrides for controlled filesystem moves.
+*
+* @throws If the current file is not the scanned regular file.
+*
+* @internal
+*/
+function assertSameScannedRegularFile(stats, path, operation = "upload", options = {}) {
+	const reason = `local file changed before ${operation}`;
+	if (!stats.isFile()) {
+		if (operation === "delete") throw Object.assign(/* @__PURE__ */ new Error(`${reason}: not a regular file`), { code: "EISDIR" });
+		throw new Error(`${reason}: not a regular file`);
+	}
+	if (stats.size !== path.size) throw new Error(`${reason}: size changed`);
+	const identity = path.fileIdentity;
+	if (identity === void 0) return;
+	if (!sameLocalIdentity(stats, identity, {
+		compareChangeTime: options.compareChangeTime,
+		platform: options.platform ?? currentPlatform()
+	})) throw new Error(reason);
+}
+function sameLocalIdentity(stats, identity, options) {
+	const compareChangeTime = options.compareChangeTime ?? local_file_identity_shouldComparePosixChangeTime(options.platform);
+	return (!local_file_identity_shouldComparePosixFileIdentity(options.platform) || stats.dev === identity.deviceId && stats.ino === identity.inode) && stats.size === identity.size && Math.floor(stats.mtimeMs) === identity.modTimeMillis && (!compareChangeTime || identity.changeTimeMillis === void 0 || Math.floor(stats.ctimeMs) === identity.changeTimeMillis);
+}
+function local_file_identity_shouldComparePosixFileIdentity(platform) {
+	return platform !== "win32";
+}
+function local_file_identity_shouldComparePosixChangeTime(platform) {
+	return platform !== "win32";
+}
+function currentPlatform() {
+	return globalThis.process?.platform;
+}
+
+
+//# sourceMappingURL=local-file-identity.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-file-io.js
+
+
+
+
+
+// src/sync/local-file-io.ts
+/** @internal */
+var localFileIoTestHooks = {};
+/**
+* Verifies that a previously scanned local file still points at the same regular file.
+*
+* @param path - Scanned local path and file identity.
+*
+* @internal
+*/
+async function validateScannedLocalFile(path) {
+	await (await openValidatedScannedLocalFile(path)).close();
+}
+async function openValidatedScannedLocalFile(path) {
+	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
+	const { open } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const flags = constants.O_RDONLY | noFollowFlag(constants) | (constants.O_NONBLOCK ?? 0);
+	const handle = await open(path.absolutePath, flags).catch((err) => {
+		if (hasErrorCode(err, "ELOOP")) throw new Error("local file changed before upload: not a regular file");
+		throw new Error(`local file changed before upload: could not open scanned file: ${sanitizeErrorReason(err)}`);
+	});
+	try {
+		const stats = await handle.stat();
+		assertSameScannedRegularFile(stats, path, "upload", { platform: localFileIoTestHooks.platform });
+		return handle;
+	} catch (err) {
+		await handle.close().catch(() => {});
+		throw err;
+	}
+}
+/**
+* Streams a B2 download under a local sync root with path, timeout, and size checks.
+*
+* @param root - Local sync root.
+* @param relPath - Destination path relative to the root.
+* @param body - Download body stream.
+* @param options - Expected byte count, idle timeout, and optional abort signal.
+*
+* @internal
+*/
+async function writeLocalStreamInsideRoot(root, relPath, body, options) {
+	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
+	const { link, lstat, mkdir, open, realpath, rename, rm, stat } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const path = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6760, 19));
+	const { randomUUID } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 7598, 19));
+	assertValidExpectedBytes(options.expectedBytes);
+	const segments = safeRelativePathSegments(relPath);
+	if (isDownloadStagingDirectorySegment(segments[0])) throw new Error(`unsafe local destination path: ${DOWNLOAD_STAGING_DIRECTORY_NAME} is reserved for SDK download staging`);
+	const rootRealPath = await realpath(root);
+	let current = rootRealPath;
+	for (const segment of segments.slice(0, -1)) {
+		current = path.join(current, segment);
+		try {
+			await mkdir(current);
+		} catch (err) {
+			if (!hasErrorCode(err, "EEXIST")) throw err;
+		}
+		if (!(await lstat(current)).isDirectory()) throw new Error("unsafe local destination path: parent is not a directory");
+		await localFileIoTestHooks.afterParentDirectoryValidated?.(current);
+	}
+	const destPath = path.join(rootRealPath, ...segments);
+	assertPathInsideRoot(rootRealPath, destPath, path);
+	const parentRealPath = await realpath(path.dirname(destPath));
+	const finalPath = path.join(parentRealPath, path.basename(destPath));
+	assertPathInsideRoot(rootRealPath, finalPath, path);
+	try {
+		const targetStats = await lstat(finalPath);
+		if (targetStats.isSymbolicLink()) throw new Error("unsafe local destination path: target is a symbolic link");
+		if (targetStats.isFile() && targetStats.nlink > 1) throw new Error("unsafe local destination path: target has multiple hard links");
+	} catch (err) {
+		if (!hasErrorCode(err, "ENOENT")) throw err;
+	}
+	const statForDeviceCheck = localFileIoTestHooks.statForDeviceCheck ?? stat;
+	await assertDownloadPathSameDevice(rootRealPath, parentRealPath, statForDeviceCheck, "unsafe local destination path: cannot publish download across filesystems");
+	let parentHandle;
+	let anchoredParentPath;
+	/* v8 ignore start -- Linux-only fd-relative path support is covered by Linux CI */
+	if (globalThis.process?.platform === "linux" && constants.O_DIRECTORY !== void 0 && localFileIoTestHooks.disableProcFdAnchoring !== true) try {
+		parentHandle = await open(parentRealPath, constants.O_RDONLY | constants.O_DIRECTORY | noFollowFlag(constants));
+		anchoredParentPath = `/proc/self/fd/${parentHandle.fd}`;
+	} catch (err) {
+		if (hasErrorCode(err, "ELOOP") || hasErrorCode(err, "ENOTDIR")) throw new Error("unsafe local destination path: parent is not a directory");
+		throw err;
+	}
+	/* v8 ignore stop */
+	const finalName = path.basename(destPath);
+	const finalWritePath = path.join(anchoredParentPath ?? parentRealPath, finalName);
+	let publishMode;
+	try {
+		publishMode = await replacementFileMode(finalPath);
+	} catch (err) {
+		/* v8 ignore next -- best-effort close during setup failure */
+		await parentHandle?.close().catch(() => {});
+		throw err;
+	}
+	let stagingDirectory;
+	let managedStagingDirectory;
+	try {
+		const staging = await createDownloadStagingDirectory(rootRealPath, path, randomUUID, statForDeviceCheck, localFileIoTestHooks.beforeStagingMarkerWrite, localFileIoTestHooks.downloadStagingActivityEntryLimit, localFileIoTestHooks.afterManagedStagingMarkerWrite);
+		stagingDirectory = staging.stagingDirectory;
+		managedStagingDirectory = staging.managedDirectory;
+	} catch (err) {
+		/* v8 ignore next -- best-effort close during setup failure */
+		await parentHandle?.close().catch(() => {});
+		throw err;
+	}
+	options.onDownloadStagingRoot?.(managedStagingDirectory);
+	const tmpPath = path.join(stagingDirectory, `.b2sdk-${randomUUID()}.partial`);
+	let handle;
+	try {
+		handle = await open(tmpPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollowFlag(constants), local_file_io_PRIVATE_DOWNLOAD_FILE_MODE);
+		/* v8 ignore next -- best-effort chmod */
+		await handle.chmod(local_file_io_PRIVATE_DOWNLOAD_FILE_MODE).catch(() => {});
+		await localFileIoTestHooks.afterTempFileCreated?.(tmpPath, stagingDirectory);
+	} catch (err) {
+		await parentHandle?.close().catch(() => {});
+		await rm(stagingDirectory, {
+			recursive: true,
+			force: true
+		}).catch(() => {});
+		throw err;
+	}
+	/* v8 ignore stop */
+	try {
+		const tmpRealPath = await realpath(tmpPath);
+		assertPathInsideRoot(stagingDirectory, tmpRealPath, path);
+	} catch (err) {
+		/* v8 ignore next -- best-effort cleanup */
+		await handle?.close().catch(() => {});
+		/* v8 ignore next -- best-effort cleanup */
+		await rm(tmpPath, { force: true }).catch(() => {});
+		/* v8 ignore next -- best-effort cleanup */
+		await rm(stagingDirectory, {
+			recursive: true,
+			force: true
+		}).catch(() => {});
+		/* v8 ignore next -- best-effort cleanup */
+		await parentHandle?.close().catch(() => {});
+		throw err;
+	}
+	const writeHandle = handle;
+	const reader = body.getReader();
+	let completed = false;
+	try {
+		let bytesWritten = 0;
+		while (true) {
+			const { done, value } = await readStreamChunkWithTimeout(reader, options.idleTimeoutMillis, `download read stalled for ${options.idleTimeoutMillis} ms`, options.signal);
+			if (done) break;
+			if (bytesWritten + value.byteLength > options.expectedBytes) throw new Error(`download read exceeded ${options.expectedBytes} byte limit`);
+			await writeAll(writeHandle, value, bytesWritten);
+			bytesWritten += value.byteLength;
+		}
+		if (bytesWritten !== options.expectedBytes) throw new Error(`download read ended after ${bytesWritten} bytes, expected ${options.expectedBytes}`);
+		if (publishMode !== local_file_io_PRIVATE_DOWNLOAD_FILE_MODE)
+ /* v8 ignore next -- best-effort mode preservation */
+		await writeHandle.chmod(publishMode).catch(() => {});
+		await writeHandle.close();
+		handle = void 0;
+		const [parentRealPathBeforeRename, parentStatsBeforeRename] = await Promise.all([realpath(path.dirname(destPath)), stat(path.dirname(destPath))]);
+		const finalPathBeforeRename = path.join(parentRealPathBeforeRename, path.basename(destPath));
+		assertPathInsideRoot(rootRealPath, finalPathBeforeRename, path);
+		await localFileIoTestHooks.beforeFinalRename?.(parentRealPathBeforeRename);
+		let publishPath = finalWritePath;
+		if (anchoredParentPath === void 0) {
+			const [parentRealPathAfterHook, parentStatsAfterHook] = await Promise.all([realpath(path.dirname(destPath)), stat(path.dirname(destPath))]);
+			if (parentRealPathAfterHook !== parentRealPathBeforeRename || !sameParentIdentity(parentStatsAfterHook, parentStatsBeforeRename)) throw new Error("unsafe local destination path: parent changed before final publish");
+			publishPath = path.join(parentRealPathAfterHook, path.basename(destPath));
+			assertPathInsideRoot(rootRealPath, publishPath, path);
+		}
+		await publishDownload(lstat, link, path, randomUUID, rename, rm, tmpPath, publishPath, options.expectedDestination);
+		completed = true;
+	} catch (err) {
+		/* v8 ignore next -- best-effort cleanup */
+		reader.cancel(err).catch(() => {});
+		throw err;
+	} finally {
+		reader.releaseLock();
+		if (!completed) {
+			/* v8 ignore next -- best-effort cleanup */
+			await handle?.close().catch(() => {});
+			/* v8 ignore next -- best-effort cleanup */
+			await rm(tmpPath, { force: true }).catch(() => {});
+		}
+		/* v8 ignore next -- best-effort cleanup */
+		await rm(stagingDirectory, {
+			recursive: true,
+			force: true
+		}).catch(() => {});
+		/* v8 ignore next -- best-effort cleanup */
+		await parentHandle?.close().catch(() => {});
+	}
+}
+function assertValidExpectedBytes(expectedBytes) {
+	if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) throw new Error("download expectedBytes must be a non-negative safe integer");
+}
+async function assertExpectedDownloadDestination(lstat, finalPath, expectedDestination) {
+	if (expectedDestination === void 0) return;
+	try {
+		const stats = await lstat(finalPath);
+		if (expectedDestination === null) throw new Error("local destination changed before download: file was created");
+		assertSameScannedRegularFile(stats, {
+			...expectedDestination,
+			absolutePath: finalPath
+		}, "download", { platform: localFileIoTestHooks.platform });
+	} catch (err) {
+		if (hasErrorCode(err, "ENOENT")) {
+			if (expectedDestination === null) return;
+			throw new Error("local file changed before download: file missing");
+		}
+		throw err;
+	}
+}
+async function publishDownload(lstat, link, path, randomUUID, rename, rm, tmpPath, publishPath, expectedDestination) {
+	await assertExpectedDownloadDestination(lstat, publishPath, expectedDestination);
+	await localFileIoTestHooks.beforeDownloadPublish?.(publishPath);
+	if (expectedDestination === void 0) {
+		await rename(tmpPath, publishPath);
+		return;
+	}
+	if (expectedDestination === null) {
+		await linkDownloadNoOverwrite(link, tmpPath, publishPath, "local destination changed before download: file was created");
+		/* v8 ignore next -- staging cleanup is best-effort after a guarded publish succeeds. */
+		await rm(tmpPath, { force: true }).catch(() => {});
+		return;
+	}
+	const backupPath = path.join(path.dirname(publishPath), makeReservedSyncTempFileName(path.basename(publishPath), randomUUID()));
+	let backupExists = false;
+	let removeBackup = false;
+	try {
+		try {
+			await rename(publishPath, backupPath);
+			backupExists = true;
+			await localFileIoTestHooks.afterDownloadBackupRename?.(backupPath);
+		} catch (err) {
+			if (hasErrorCode(err, "ENOENT")) throw new Error("local file changed before download: file missing");
+			throw err;
+		}
+		const backupStats = await lstat(backupPath);
+		assertSameScannedRegularFile(backupStats, {
+			...expectedDestination,
+			absolutePath: backupPath
+		}, "download", {
+			compareChangeTime: false,
+			platform: localFileIoTestHooks.platform
+		});
+		await linkDownloadNoOverwrite(link, tmpPath, publishPath, "local destination changed before download: file was created");
+		removeBackup = true;
+		/* v8 ignore next -- staging cleanup is best-effort after a guarded publish succeeds. */
+		await rm(tmpPath, { force: true }).catch(() => {});
+	} catch (err) {
+		if (backupExists && !removeBackup) await restoreBackupWithoutOverwrite(link, rm, backupPath, publishPath).catch(() => {});
+		throw err;
+	} finally {
+		if (removeBackup)
+ /* v8 ignore next -- old destination cleanup is best-effort after publish succeeds. */
+		await rm(backupPath, { force: true }).catch(() => {});
+	}
+}
+async function linkDownloadNoOverwrite(link, sourcePath, destPath, message) {
+	try {
+		await link(sourcePath, destPath);
+	} catch (err) {
+		if (hasErrorCode(err, "EEXIST")) throw new Error(message);
+		throw err;
+	}
+}
+async function restoreBackupWithoutOverwrite(link, rm, backupPath, publishPath) {
+	try {
+		await link(backupPath, publishPath);
+		await rm(backupPath, { force: true });
+	} catch (err) {
+		if (hasErrorCode(err, "EEXIST")) return;
+		throw err;
+	}
+}
+var local_file_io_PRIVATE_DOWNLOAD_FILE_MODE = 384;
+async function replacementFileMode(filePath) {
+	const { lstat } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	try {
+		const stats = await lstat(filePath);
+		return stats.isFile() ? stats.mode & 511 : local_file_io_PRIVATE_DOWNLOAD_FILE_MODE;
+	} catch (err) {
+		if (hasErrorCode(err, "ENOENT")) return local_file_io_PRIVATE_DOWNLOAD_FILE_MODE;
+		throw err;
+	}
+}
+/**
+* Deletes a scanned local file under a sync root without re-resolving attacker-controlled parents.
+*
+* @param root - Local sync root.
+* @param scannedPath - Previously scanned local file metadata.
+*
+* @internal
+*/
+async function deleteLocalFileInsideRoot(root, scannedPath) {
+	if (root === "") throw new Error("Local sync root required for filesystem mutation");
+	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
+	const { lstat, open, realpath, stat, unlink } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const path = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6760, 19));
+	const segments = safeRelativePathSegments(scannedPath.relativePath);
+	const safeRoot = path.resolve(root);
+	const rootStats = await lstat(safeRoot);
+	if (rootStats.isSymbolicLink()) throw new Error(`Refusing to access sync root through symlink: ${scannedPath.relativePath}`);
+	if (!rootStats.isDirectory()) throw new Error(`Local sync root is not a directory: ${scannedPath.relativePath}`);
+	const rootRealPath = await realpath(safeRoot);
+	const expectedPath = path.join(rootRealPath, ...segments);
+	assertPathInsideRoot(rootRealPath, expectedPath, path);
+	if (path.resolve(scannedPath.absolutePath) !== expectedPath) throw new Error(`Refusing to delete outside sync root: ${scannedPath.relativePath}`);
+	const [parentRealPath, parentStats] = await Promise.all([realpath(path.dirname(expectedPath)), stat(path.dirname(expectedPath))]);
+	const finalPath = path.join(parentRealPath, path.basename(expectedPath));
+	assertPathInsideRoot(rootRealPath, finalPath, path);
+	const platform = globalThis.process?.platform;
+	let parentHandle;
+	let anchoredParentPath;
+	/* v8 ignore start -- Linux-only fd-relative path support is covered by Linux CI */
+	if (platform === "linux" && constants.O_DIRECTORY !== void 0 && localFileIoTestHooks.disableProcFdAnchoring !== true) try {
+		await localFileIoTestHooks.beforeLocalDeleteOpenParent?.(parentRealPath);
+		parentHandle = await open(parentRealPath, constants.O_RDONLY | constants.O_DIRECTORY | noFollowFlag(constants));
+		anchoredParentPath = `/proc/self/fd/${parentHandle.fd}`;
+	} catch (err) {
+		if (hasErrorCode(err, "ELOOP") || hasErrorCode(err, "ENOTDIR")) throw new Error("unsafe local delete path: parent is not a directory");
+		throw err;
+	}
+	/* v8 ignore stop */
+	try {
+		const unlinkPath = anchoredParentPath === void 0 ? finalPath : path.join(anchoredParentPath, path.basename(expectedPath));
+		const stats = await lstat(unlinkPath);
+		assertSameScannedRegularFile(stats, {
+			...scannedPath,
+			absolutePath: unlinkPath
+		}, "delete", { platform: localFileIoTestHooks.platform });
+		await localFileIoTestHooks.beforeLocalDeleteUnlink?.(parentRealPath);
+		if (anchoredParentPath === void 0 && localFileIoTestHooks.disableProcFdAnchoring === true && parentRealPath !== rootRealPath) throw new Error("unsafe local delete path: stable parent handle unavailable for unlink");
+		if (anchoredParentPath === void 0) {
+			const [parentRealPathBeforeUnlink, parentStatsBeforeUnlink] = await Promise.all([realpath(path.dirname(expectedPath)), stat(path.dirname(expectedPath))]);
+			if (parentRealPathBeforeUnlink !== parentRealPath || !sameParentIdentity(parentStatsBeforeUnlink, parentStats)) throw new Error("unsafe local delete path: parent changed before unlink");
+		}
+		const finalStats = await lstat(unlinkPath);
+		assertSameScannedRegularFile(finalStats, {
+			...scannedPath,
+			absolutePath: unlinkPath
+		}, "delete", { platform: localFileIoTestHooks.platform });
+		await unlink(unlinkPath);
+	} finally {
+		/* v8 ignore next -- best-effort cleanup */
+		await parentHandle?.close().catch(() => {});
+	}
+}
+function sameParentIdentity(current, expected) {
+	return current.dev === expected.dev && current.ino === expected.ino;
+}
+async function writeAll(handle, data, position) {
+	let offset = 0;
+	while (offset < data.byteLength) {
+		const { bytesWritten } = await handle.write(data, offset, data.byteLength - offset, position + offset);
+		/* v8 ignore next -- defensive: FileHandle.write should progress for non-empty chunks. */
+		if (bytesWritten <= 0) throw new Error("download write made no progress");
+		offset += bytesWritten;
+	}
+}
+
+
+//# sourceMappingURL=local-file-io.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-filesystem-root.js
+// src/sync/local-filesystem-root.ts
+var localFilesystemRoots = /* @__PURE__ */ new WeakSet();
+/**
+* Privately marks SDK local folders that are backed by the filesystem.
+* @param folder - Local folder instance to mark.
+*
+* @internal
+*/
+function registerLocalFilesystemRoot(folder) {
+	localFilesystemRoots.add(folder);
+}
+/**
+* Returns true for SDK local folders backed by the filesystem.
+* @param folder - Sync folder to inspect.
+*
+* @returns True when the folder was registered as an SDK filesystem root.
+*
+* @internal
+*/
+function isLocalFilesystemRoot(folder) {
+	return localFilesystemRoots.has(folder);
+}
+
+
+//# sourceMappingURL=local-filesystem-root.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-sha1.js
+
+
+
+
+// src/sync/local-sha1.ts
+/**
+* Formats a hash error for public sync events without leaking filesystem paths.
+*
+* @param error - Error thrown while hashing.
+*
+* @returns A sanitized reason suitable for event messages.
+*/
+function formatHashError(error) {
+	return sanitizeErrorReason(error);
+}
+/**
+* Reads a local file and computes its SHA-1 digest with non-regular-file rejection,
+* scanned-size bounds, abort support, and an idle/no-progress timeout.
+*
+* @param path - Local sync path to hash.
+* @param signal - Optional abort signal.
+* @param options - Optional idle timeout override.
+*
+* @returns The lowercase SHA-1 digest of the file bytes.
+*/
+async function readLocalSha1File(path, signal, options = {}) {
+	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
+	const { lstat, open } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
+	const timeoutMillis = normalizeSha1TimeoutMillis(options.timeoutMillis);
+	const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+	const hash = new IncrementalSha1();
+	let stream;
+	let file;
+	let timeout;
+	function armTimeout(onTimeout) {
+		if (timeout !== void 0) clearTimeout(timeout);
+		timeout = setTimeout(onTimeout, timeoutMillis);
+	}
+	try {
+		signal?.throwIfAborted();
+		const preOpenStat = await withTimeout(lstat(path.absolutePath), timeoutMillis, "sha1 file status");
+		assertSameScannedRegularFile(preOpenStat, path, "sha1 comparison");
+		file = await openWithTimeout(open(path.absolutePath, flags), timeoutMillis);
+		const postOpenStat = await withTimeout(lstat(path.absolutePath), timeoutMillis, "sha1 file status");
+		assertSameScannedRegularFile(postOpenStat, path, "sha1 comparison");
+		const stat = await withTimeout(file.stat(), timeoutMillis, "sha1 file status");
+		assertSameScannedRegularFile(stat, path, "sha1 comparison");
+		stream = file.createReadStream({
+			...path.size > 0 ? {
+				start: 0,
+				end: path.size - 1
+			} : {},
+			...signal !== void 0 ? { signal } : {}
+		});
+		let bytesRead = 0;
+		/* v8 ignore next 3 -- idle-timeout firing is timing-dependent in filesystem tests */
+		armTimeout(() => {
+			stream?.destroy(/* @__PURE__ */ new Error(`sha1 read stalled for ${timeoutMillis} ms`));
+		});
+		for await (const chunk of stream) {
+			bytesRead += chunk.byteLength;
+			await hash.update(chunk);
+			/* v8 ignore next 3 -- idle-timeout firing is timing-dependent in filesystem tests */
+			armTimeout(() => {
+				stream?.destroy(/* @__PURE__ */ new Error(`sha1 read stalled for ${timeoutMillis} ms`));
+			});
+		}
+		/* v8 ignore next -- defensive TOCTOU guard after the bounded stream completes */
+		if (bytesRead !== path.size) throw new Error("file changed during sha1 comparison");
+		return hash.digest();
+	} finally {
+		if (timeout !== void 0) clearTimeout(timeout);
+		stream?.destroy();
+		await file?.close().catch(() => {});
+	}
+}
+/* v8 ignore start -- defensive stale-filesystem stall handling is not portable to trigger */
+async function withTimeout(promise, timeoutMillis, operation) {
+	let timeout;
+	try {
+		return await Promise.race([promise, new Promise((_, reject) => {
+			timeout = setTimeout(() => {
+				reject(/* @__PURE__ */ new Error(`${operation} stalled for ${timeoutMillis} ms`));
+			}, timeoutMillis);
+		})]);
+	} finally {
+		if (timeout !== void 0) clearTimeout(timeout);
+	}
+}
+async function openWithTimeout(promise, timeoutMillis) {
+	let timedOut = false;
+	const tracked = promise.then((file) => {
+		if (timedOut) file.close().catch(() => {});
+		return file;
+	}, (err) => {
+		throw err;
+	});
+	try {
+		return await withTimeout(tracked, timeoutMillis, "sha1 file open");
+	} catch (err) {
+		timedOut = true;
+		throw err;
+	}
+}
+/* v8 ignore stop */
+
+
+//# sourceMappingURL=local-sha1.js.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/regexp-safety.js
+// src/sync/regexp-safety.ts
 var MAX_REGEXP_SOURCE_LENGTH = 512;
 var MAX_REGEXP_INPUT_LENGTH = 1024;
 var MAX_REGEXP_UNBOUNDED_QUANTIFIERS = 1;
@@ -43662,12 +45069,11 @@ function parseQuantifier(source, index) {
 		unbounded
 	};
 }
-//#endregion
 
 
 //# sourceMappingURL=regexp-safety.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scan-events.js
-//#region src/sync/scan-events.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scan-events.js
+// src/sync/scan-events.ts
 /**
 * Emits a scanner skip event without letting observer failures abort the scan.
 *
@@ -43695,14 +45101,13 @@ function regexpInputTooLongSkip(relativePath) {
 		reason: "path-too-long-for-regexp"
 	};
 }
-//#endregion
 
 
 //# sourceMappingURL=scan-events.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/filters.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/filters.js
 
 
-//#region src/sync/filters.ts
+// src/sync/filters.ts
 /**
 * Tests whether a relative sync path is included by the configured include/exclude filters.
 * Exclude filters win over include filters when both match the same path.
@@ -43909,12 +45314,11 @@ function normalizePath(path) {
 	while (normalized.endsWith("/") && normalized.length > 1) normalized = normalized.slice(0, -1);
 	return normalized;
 }
-//#endregion
 
 
 //# sourceMappingURL=filters.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/path-order.js
-//#region src/sync/path-order.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/path-order.js
+// src/sync/path-order.ts
 /**
 * Compares sync-relative paths using the same code-unit order everywhere sorted scans are consumed.
 *
@@ -43939,12 +45343,11 @@ function compareCodeUnits(left, right) {
 	if (left > right) return 1;
 	return 0;
 }
-//#endregion
 
 
 //# sourceMappingURL=path-order.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scan-limit.js
-//#region src/sync/scan-limit.ts
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scan-limit.js
+// src/sync/scan-limit.ts
 /** Default maximum number of entries a sync scanner may retain before failing. */
 var DEFAULT_MAX_SCAN_ENTRIES = 1e6;
 /**
@@ -43971,16 +45374,15 @@ function scanEntryLimit(options) {
 function assertScanEntryLimit(count, limit) {
 	if (count > limit) throw new Error(`Sync scan entry limit exceeded: maxScanEntries=${limit} was exceeded after ${count} scanned entries; raising maxScanEntries increases peak scanner memory`);
 }
-//#endregion
 
 
 //# sourceMappingURL=scan-limit.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/pairing.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/pairing.js
 
 
 
 
-//#region src/sync/pairing.ts
+// src/sync/pairing.ts
 /**
 * Merge-joins two sorted folder scans by relative path, yielding paired tuples.
 * Files present only in source yield `[source, null]`, only in dest yield `[null, dest]`,
@@ -44093,248 +45495,12 @@ function frozenScanOptions(options, include, exclude, onSkip) {
 function frozenPatterns(patterns) {
 	return patterns === void 0 ? void 0 : Object.freeze([...patterns]);
 }
-//#endregion
 
 
 //# sourceMappingURL=pairing.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/util/error-reason.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/sha1-metadata.js
 
-//#region src/util/error-reason.ts
-/**
-* Formats an unknown error for public diagnostics without leaking filesystem paths.
-*
-* @param err - Unknown thrown value.
-*
-* @returns A stable, sanitized reason.
-*/
-function sanitizeErrorReason(err) {
-	const error = toError(err);
-	const code = error.code;
-	if (typeof code === "string" && code.length > 0) {
-		const reason = cleanReason(code);
-		if (reason.length > 0) return reason;
-	}
-	const message = cleanReason(error.message);
-	if (message.length > 0 && !/[\\/]/.test(message)) return message;
-	const name = cleanReason(error.name);
-	if (name.length > 0) return name;
-	return "Error";
-}
-function cleanReason(value) {
-	let cleaned = "";
-	let sawNonWhitespace = false;
-	for (const char of value) {
-		const code = char.charCodeAt(0);
-		if (code < 32 || code === 127) continue;
-		if (!sawNonWhitespace) {
-			if (char.trim().length === 0) continue;
-			sawNonWhitespace = true;
-		}
-		cleaned += char;
-		if (cleaned.length >= 200) break;
-	}
-	return cleaned.trimEnd();
-}
-//#endregion
-
-
-//# sourceMappingURL=error-reason.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/sha1-options.js
-//#region src/sync/sha1-options.ts
-/** Default idle/no-progress timeout for SHA-1 reads. */
-var DEFAULT_SHA1_IDLE_TIMEOUT_MILLIS = 3e4;
-/** Default absolute deadline for one untrusted B2 SHA-1 verification read. */
-var DEFAULT_SHA1_VERIFICATION_TIMEOUT_MILLIS = 3e5;
-/**
-* Normalizes a user-provided SHA-1 timeout value.
-*
-* @param value - Optional timeout in milliseconds.
-* @param defaultValue - Default timeout when the value is missing or invalid.
-*
-* @returns A positive integer timeout in milliseconds.
-*/
-function normalizeSha1TimeoutMillis(value, defaultValue = DEFAULT_SHA1_IDLE_TIMEOUT_MILLIS) {
-	if (value === void 0 || !Number.isFinite(value) || value < 1) return defaultValue;
-	return Math.floor(value);
-}
-//#endregion
-
-
-//# sourceMappingURL=sha1-options.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-file-identity.js
-//#region src/sync/local-file-identity.ts
-/**
-* Converts Node file stats into the sync scanner's persisted identity shape.
-* @param stats - Node file stats to convert.
-*
-* @returns The scanner identity stored with a local sync path.
-*
-* @internal
-*/
-function localFileIdentityFromStats(stats) {
-	return {
-		deviceId: stats.dev,
-		inode: stats.ino,
-		size: stats.size,
-		modTimeMillis: Math.floor(stats.mtimeMs),
-		changeTimeMillis: Math.floor(stats.ctimeMs)
-	};
-}
-/**
-* Verifies that current local stats still match a previously scanned regular file.
-* @param stats - Current filesystem stats for the candidate file.
-* @param path - Previously scanned local sync path.
-* @param operation - Operation name used in mutation diagnostics.
-* @param options - Platform and ctime comparison overrides for controlled filesystem moves.
-*
-* @throws If the current file is not the scanned regular file.
-*
-* @internal
-*/
-function assertSameScannedRegularFile(stats, path, operation = "upload", options = {}) {
-	const reason = `local file changed before ${operation}`;
-	if (!stats.isFile()) {
-		if (operation === "delete") throw Object.assign(/* @__PURE__ */ new Error(`${reason}: not a regular file`), { code: "EISDIR" });
-		throw new Error(`${reason}: not a regular file`);
-	}
-	if (stats.size !== path.size) throw new Error(`${reason}: size changed`);
-	const identity = path.fileIdentity;
-	if (identity === void 0) return;
-	if (!sameLocalIdentity(stats, identity, {
-		compareChangeTime: options.compareChangeTime,
-		platform: options.platform ?? currentPlatform()
-	})) throw new Error(reason);
-}
-function sameLocalIdentity(stats, identity, options) {
-	const compareChangeTime = options.compareChangeTime ?? local_file_identity_shouldComparePosixChangeTime(options.platform);
-	return (!local_file_identity_shouldComparePosixFileIdentity(options.platform) || stats.dev === identity.deviceId && stats.ino === identity.inode) && stats.size === identity.size && Math.floor(stats.mtimeMs) === identity.modTimeMillis && (!compareChangeTime || identity.changeTimeMillis === void 0 || Math.floor(stats.ctimeMs) === identity.changeTimeMillis);
-}
-function local_file_identity_shouldComparePosixFileIdentity(platform) {
-	return platform !== "win32";
-}
-function local_file_identity_shouldComparePosixChangeTime(platform) {
-	return platform !== "win32";
-}
-function currentPlatform() {
-	return globalThis.process?.platform;
-}
-//#endregion
-
-
-//# sourceMappingURL=local-file-identity.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-sha1.js
-
-
-
-
-//#region src/sync/local-sha1.ts
-/**
-* Formats a hash error for public sync events without leaking filesystem paths.
-*
-* @param error - Error thrown while hashing.
-*
-* @returns A sanitized reason suitable for event messages.
-*/
-function formatHashError(error) {
-	return sanitizeErrorReason(error);
-}
-/**
-* Reads a local file and computes its SHA-1 digest with non-regular-file rejection,
-* scanned-size bounds, abort support, and an idle/no-progress timeout.
-*
-* @param path - Local sync path to hash.
-* @param signal - Optional abort signal.
-* @param options - Optional idle timeout override.
-*
-* @returns The lowercase SHA-1 digest of the file bytes.
-*/
-async function readLocalSha1File(path, signal, options = {}) {
-	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
-	const { lstat, open } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const timeoutMillis = normalizeSha1TimeoutMillis(options.timeoutMillis);
-	const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-	const hash = new IncrementalSha1();
-	let stream;
-	let file;
-	let timeout;
-	function armTimeout(onTimeout) {
-		if (timeout !== void 0) clearTimeout(timeout);
-		timeout = setTimeout(onTimeout, timeoutMillis);
-	}
-	try {
-		signal?.throwIfAborted();
-		const preOpenStat = await withTimeout(lstat(path.absolutePath), timeoutMillis, "sha1 file status");
-		assertSameScannedRegularFile(preOpenStat, path, "sha1 comparison");
-		file = await openWithTimeout(open(path.absolutePath, flags), timeoutMillis);
-		const postOpenStat = await withTimeout(lstat(path.absolutePath), timeoutMillis, "sha1 file status");
-		assertSameScannedRegularFile(postOpenStat, path, "sha1 comparison");
-		const stat = await withTimeout(file.stat(), timeoutMillis, "sha1 file status");
-		assertSameScannedRegularFile(stat, path, "sha1 comparison");
-		stream = file.createReadStream({
-			...path.size > 0 ? {
-				start: 0,
-				end: path.size - 1
-			} : {},
-			...signal !== void 0 ? { signal } : {}
-		});
-		let bytesRead = 0;
-		/* v8 ignore next 3 -- idle-timeout firing is timing-dependent in filesystem tests */
-		armTimeout(() => {
-			stream?.destroy(/* @__PURE__ */ new Error(`sha1 read stalled for ${timeoutMillis} ms`));
-		});
-		for await (const chunk of stream) {
-			bytesRead += chunk.byteLength;
-			await hash.update(chunk);
-			/* v8 ignore next 3 -- idle-timeout firing is timing-dependent in filesystem tests */
-			armTimeout(() => {
-				stream?.destroy(/* @__PURE__ */ new Error(`sha1 read stalled for ${timeoutMillis} ms`));
-			});
-		}
-		/* v8 ignore next -- defensive TOCTOU guard after the bounded stream completes */
-		if (bytesRead !== path.size) throw new Error("file changed during sha1 comparison");
-		return hash.digest();
-	} finally {
-		if (timeout !== void 0) clearTimeout(timeout);
-		stream?.destroy();
-		await file?.close().catch(() => {});
-	}
-}
-/* v8 ignore start -- defensive stale-filesystem stall handling is not portable to trigger */
-async function withTimeout(promise, timeoutMillis, operation) {
-	let timeout;
-	try {
-		return await Promise.race([promise, new Promise((_, reject) => {
-			timeout = setTimeout(() => {
-				reject(/* @__PURE__ */ new Error(`${operation} stalled for ${timeoutMillis} ms`));
-			}, timeoutMillis);
-		})]);
-	} finally {
-		if (timeout !== void 0) clearTimeout(timeout);
-	}
-}
-async function openWithTimeout(promise, timeoutMillis) {
-	let timedOut = false;
-	const tracked = promise.then((file) => {
-		if (timedOut) file.close().catch(() => {});
-		return file;
-	}, (err) => {
-		throw err;
-	});
-	try {
-		return await withTimeout(tracked, timeoutMillis, "sha1 file open");
-	} catch (err) {
-		timedOut = true;
-		throw err;
-	}
-}
-/* v8 ignore stop */
-//#endregion
-
-
-//# sourceMappingURL=local-sha1.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/sha1-metadata.js
-
-//#region src/sync/sha1-metadata.ts
+// src/sync/sha1-metadata.ts
 /** Prefix used to mark SHA-1 metadata that must not prove equality without byte verification. */
 var untrustedSha1Prefix = "unverified:";
 /**
@@ -44418,18 +45584,17 @@ function parseSyncContentSha1(sha1) {
 function syncSha1StateOf(path) {
 	return path.contentSha1State ?? parseSyncContentSha1(path.contentSha1);
 }
-//#endregion
 
 
 //# sourceMappingURL=sha1-metadata.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/policies/compare.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/policies/compare.js
 
 
 
 
 
 
-//#region src/sync/policies/compare.ts
+// src/sync/policies/compare.ts
 /**
 * Determines whether two files should be considered different based on the compare mode.
 * For `sha1`, callers that use the low-level policy helpers should first prepare the pair so
@@ -44809,14 +45974,13 @@ function normalizeConcurrency(value) {
 	if (value === void 0 || !Number.isFinite(value) || value < 1) return 1;
 	return Math.max(1, Math.floor(value));
 }
-//#endregion
 
 
 //# sourceMappingURL=compare.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/policies/index.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/policies/index.js
 
 
-//#region src/sync/policies/index.ts
+// src/sync/policies/index.ts
 /**
 * Converts a paired source/dest tuple into zero or more sync actions based on the
 * sync direction, compare mode, and keep policy.
@@ -44889,523 +46053,12 @@ function* actionsForBoth(source, dest, direction, compareMode, compareThreshold,
 		case "b2-to-b2": yield factory.copyB2Path?.(source, dest) ?? factory.copy(source, dest.relativePath);
 	}
 }
-//#endregion
 
 
 //# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/filesystem-errors.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/prefix.js
 
-//#region src/sync/filesystem-errors.ts
-/**
-* Formats local filesystem errors without including host filesystem paths.
-* @param err - Unknown filesystem error.
-*
-* @returns A path-independent code or error name.
-*/
-function localFilesystemErrorReason(err) {
-	const error = toError(err);
-	const code = cleanFilesystemErrorPart(error.code);
-	if (code !== "") return code;
-	const name = cleanFilesystemErrorPart(error.name);
-	if (name !== "") return name;
-	return "Error";
-}
-function cleanFilesystemErrorPart(value) {
-	if (typeof value !== "string") return "";
-	let cleaned = "";
-	for (const char of value) {
-		const code = char.charCodeAt(0);
-		if (code < 32 || code === 127) continue;
-		cleaned += char;
-		if (cleaned.length >= 80) break;
-	}
-	const trimmed = cleaned.trim();
-	return /[\\/]/.test(trimmed) ? "" : trimmed;
-}
-//#endregion
-
-
-//# sourceMappingURL=filesystem-errors.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/path-safety.js
-//#region src/sync/path-safety.ts
-var RESERVED_SYNC_TEMP_FILE_RE = /^\.b2sdk-[0-9a-f]{24}-[^/\\]+-[0-9a-f]{32}\.partial$/i;
-var UUID_HEX_RE = /^[0-9a-f]{32}$/i;
-/**
-* Checks whether a basename is reserved for SDK-owned sync partial files.
-* @param name - Basename to inspect.
-*
-* @returns Whether the basename matches the SDK reserved partial-file pattern.
-*
-* @internal
-*/
-function isReservedSyncTempFileName(name) {
-	return RESERVED_SYNC_TEMP_FILE_RE.test(name);
-}
-/**
-* Rejects sync paths whose basename is reserved for SDK-owned temporary files.
-* @param relativePath - Sync-relative path using slash separators.
-*
-* @throws If any path segment uses the SDK's reserved temporary-file pattern.
-*
-* @internal
-*/
-function assertSyncPathAllowed(relativePath) {
-	if (relativePath.split(/[\\/]+/).filter(Boolean).some((part) => isReservedSyncTempFileName(part))) throw new Error(`Sync path uses reserved SDK temporary-file name: ${relativePath}`);
-}
-/**
-* Creates a download staging basename inside the SDK-reserved temp namespace.
-* @param finalName - Final destination basename.
-* @param uuid - UUID used to make the temp basename unique.
-*
-* @returns A basename that local and B2 scanners reject as SDK-owned temp data.
-*
-* @throws If the provided UUID cannot be normalized to 32 hex characters.
-*
-* @internal
-*/
-function makeReservedSyncTempFileName(finalName, uuid) {
-	if (finalName.length === 0 || /[\\/]/.test(finalName)) throw new Error("invalid sync temporary-file basename");
-	const hex = uuid.replaceAll("-", "").toLowerCase();
-	if (!UUID_HEX_RE.test(hex)) throw new Error("invalid sync temporary-file nonce");
-	return `.b2sdk-${hex.slice(0, 24)}-${finalName}-${hex}.partial`;
-}
-/**
-* Validates B2 relative names before they are materialized on a local filesystem.
-*
-* @param relPath - B2-style relative path.
-*
-* @returns Validated path segments.
-*
-* @throws When the path is empty, absolute, platform-ambiguous, or contains traversal.
-*
-* @internal
-*/
-function safeRelativePathSegments(relPath) {
-	assertSyncPathAllowed(relPath);
-	if (relPath.length === 0 || relPath.includes("\0") || relPath.includes("\\") || relPath.startsWith("/") || /^[A-Za-z]:/.test(relPath)) throw new Error("unsafe local destination path");
-	const segments = relPath.split("/");
-	if (segments.some((segment) => segment.length === 0 || segment === "." || segment === ".." || segment.includes(":") || segment.endsWith(".") || segment.endsWith(" ") || WINDOWS_RESERVED_NAME.test(segment))) throw new Error("unsafe local destination path");
-	return segments;
-}
-var WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(?:\..*)?$/i;
-/**
-* Throws if {@link target} is outside {@link root} or names the root itself.
-*
-* @param root - Resolved filesystem root.
-* @param target - Candidate path to validate.
-* @param path - Node path module.
-*
-* @throws When the target is outside the root or equal to the root.
-*
-* @internal
-*/
-function assertPathInsideRoot(root, target, path) {
-	const relative = path.relative(root, target);
-	if (relative.length === 0 || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) throw new Error("unsafe local destination path");
-}
-/**
-* Returns the platform's no-follow open flag when available.
-*
-* @param constants - Node filesystem constants.
-*
-* @returns The `O_NOFOLLOW` bit or `0`.
-*
-* @internal
-*/
-function noFollowFlag(constants) {
-	return constants.O_NOFOLLOW ?? 0;
-}
-/**
-* Checks whether an unknown thrown value has a specific Node error code.
-*
-* @param err - Unknown thrown value.
-* @param code - Expected Node error code.
-*
-* @returns True when the value exposes the expected code.
-*
-* @internal
-*/
-function hasErrorCode(err, code) {
-	return err.code === code;
-}
-//#endregion
-
-
-//# sourceMappingURL=path-safety.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/download-staging.js
-
-
-//#region src/sync/download-staging.ts
-/** @internal */
-var DOWNLOAD_STAGING_DIRECTORY_NAME = ".b2sdk-download-staging";
-/** @internal */
-var DOWNLOAD_STAGING_MARKER_NAME = ".b2sdk-staging-marker.partial";
-var CANONICAL_DOWNLOAD_STAGING_DIRECTORY_NAME = canonicalLocalFilesystemSegment(DOWNLOAD_STAGING_DIRECTORY_NAME);
-var DOWNLOAD_STAGING_ENTRY_SUFFIX = ".download";
-var STALE_DOWNLOAD_STAGING_AGE_MS = 864e5;
-var MAX_STAGING_CLEANUP_CONCURRENCY = 8;
-var MAX_CLEANUP_WARNING_ENTRIES = 3;
-/** @internal */
-var DOWNLOAD_STAGING_ACTIVITY_ENTRY_LIMIT = 1024;
-var reapedManagedDirectories = /* @__PURE__ */ new Map();
-var activeManagedDirectoryCreations = /* @__PURE__ */ new Map();
-/** @internal */
-var downloadStagingTestHooks = {};
-/**
-* Checks whether a single path segment matches the SDK-managed staging directory name.
-* @param segment - Candidate path segment.
-*
-* @returns True when the segment is the reserved staging directory name under
-* local filesystem canonicalization.
-*
-* @internal
-*/
-function isDownloadStagingDirectorySegment(segment) {
-	return segment !== void 0 && canonicalLocalFilesystemSegment(segment) === CANONICAL_DOWNLOAD_STAGING_DIRECTORY_NAME;
-}
-/**
-* Creates a private SDK-managed staging directory under a local sync root.
-* @param rootRealPath - Resolved local sync root path.
-* @param path - Node path module used for platform-specific path operations.
-* @param randomUUID - UUID provider used to create unique staging entries.
-* @param statForDeviceCheck - Stat function used to verify filesystem devices.
-* @param beforeStagingMarkerWrite - Test hook called before marker creation.
-* @param activityEntryLimit - Maximum entry count inspected for stale staging activity.
-* @param afterManagedStagingMarkerWrite - Test hook called after managed-root marker creation.
-*
-* @returns The resolved managed and per-run staging directory paths.
-*
-* @internal
-*/
-async function createDownloadStagingDirectory(rootRealPath, path, randomUUID, statForDeviceCheck, beforeStagingMarkerWrite, activityEntryLimit = DOWNLOAD_STAGING_ACTIVITY_ENTRY_LIMIT, afterManagedStagingMarkerWrite) {
-	const { chmod, lstat, mkdir, readdir, realpath, rm } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const managedDirectory = path.join(rootRealPath, DOWNLOAD_STAGING_DIRECTORY_NAME);
-	const releaseManagedDirectoryCreation = retainDownloadStagingRootCreation(managedDirectory);
-	try {
-		try {
-			await mkdir(managedDirectory, { mode: PRIVATE_DOWNLOAD_DIRECTORY_MODE });
-		} catch (err) {
-			if (!hasErrorCode(err, "EEXIST")) throw err;
-		}
-		if (!(await lstat(managedDirectory)).isDirectory()) throw new Error(`unsafe local destination path: ${DOWNLOAD_STAGING_DIRECTORY_NAME} is not a directory`);
-		const realManagedDirectory = await realpath(managedDirectory);
-		assertPathInsideRoot(rootRealPath, realManagedDirectory, path);
-		await assertDownloadPathSameDevice(rootRealPath, realManagedDirectory, statForDeviceCheck, "unsafe local destination path: cannot stage download across filesystems");
-		if (!await isManagedDownloadStagingRoot(realManagedDirectory)) {
-			if ((await readdir(realManagedDirectory)).length > 0 && !await isManagedDownloadStagingRoot(realManagedDirectory)) throw new Error(`unsafe local destination path: ${DOWNLOAD_STAGING_DIRECTORY_NAME} is reserved for SDK download staging`);
-		}
-		await beforeStagingMarkerWrite?.(realManagedDirectory);
-		await writeStagingMarker(realManagedDirectory, path);
-		await afterManagedStagingMarkerWrite?.(realManagedDirectory);
-		/* v8 ignore next -- best-effort chmod */
-		await chmod(realManagedDirectory, PRIVATE_DOWNLOAD_DIRECTORY_MODE).catch(() => {});
-		await reapStaleDownloadStagingDirectoriesOnce(realManagedDirectory, path, Date.now(), activityEntryLimit);
-		const stagingDirectory = path.join(realManagedDirectory, `${Date.now()}-${randomUUID()}${DOWNLOAD_STAGING_ENTRY_SUFFIX}`);
-		await mkdir(stagingDirectory, { mode: PRIVATE_DOWNLOAD_DIRECTORY_MODE });
-		/* v8 ignore next -- best-effort chmod */
-		await chmod(stagingDirectory, PRIVATE_DOWNLOAD_DIRECTORY_MODE).catch(() => {});
-		try {
-			const realStagingDirectory = await realpath(stagingDirectory);
-			assertPathInsideRoot(realManagedDirectory, realStagingDirectory, path);
-			await assertDownloadPathSameDevice(rootRealPath, realStagingDirectory, statForDeviceCheck, "unsafe local destination path: cannot stage download across filesystems");
-			await beforeStagingMarkerWrite?.(realStagingDirectory);
-			await writeStagingMarker(realStagingDirectory, path);
-			return {
-				managedDirectory: realManagedDirectory,
-				stagingDirectory: realStagingDirectory
-			};
-		} catch (err) {
-			/* v8 ignore next -- best-effort cleanup */
-			await rm(stagingDirectory, {
-				recursive: true,
-				force: true
-			}).catch(() => {});
-			throw err;
-		}
-	} finally {
-		releaseManagedDirectoryCreation();
-	}
-}
-/**
-* Removes the SDK root marker and the now-empty SDK-managed staging root
-* once all per-run `.download` entries are gone.
-* @param rootRealPath - Resolved local sync root path.
-* @param managedDirectory - Resolved SDK-managed staging root path.
-* @param path - Node path module used for platform-specific path operations.
-*
-* @internal
-*/
-async function removeDownloadStagingRootMarkerAndDirectory(rootRealPath, managedDirectory, path) {
-	try {
-		await removeDownloadStagingRootMarkerAndDirectoryCore(rootRealPath, managedDirectory, path);
-	} catch (err) {
-		emitCleanupWarning(`failed to remove B2 SDK download staging root: ${localFilesystemErrorReason(err)}`);
-	}
-}
-async function removeDownloadStagingRootMarkerAndDirectoryCore(rootRealPath, managedDirectory, path) {
-	const { lstat, readdir, realpath, rmdir, unlink } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	if (downloadStagingRootCreationIsActive(managedDirectory)) return;
-	const managedStats = await lstat(managedDirectory).catch((err) => {
-		if (hasErrorCode(err, "ENOENT")) return void 0;
-		throw err;
-	});
-	if (managedStats === void 0 || !managedStats.isDirectory()) return;
-	const realManagedDirectory = await realpath(managedDirectory).catch((err) => {
-		if (hasErrorCode(err, "ENOENT")) return void 0;
-		throw err;
-	});
-	if (realManagedDirectory === void 0) return;
-	assertPathInsideRoot(rootRealPath, realManagedDirectory, path);
-	if (downloadStagingRootCreationIsActive(realManagedDirectory)) return;
-	const markerPath = path.join(realManagedDirectory, DOWNLOAD_STAGING_MARKER_NAME);
-	if ((await lstat(markerPath).catch((err) => {
-		if (hasErrorCode(err, "ENOENT")) return void 0;
-		throw err;
-	}))?.isFile() !== true) return;
-	await downloadStagingTestHooks.afterCleanupMarkerStat?.(realManagedDirectory);
-	const entries = await readdir(realManagedDirectory, { withFileTypes: true }).catch((err) => {
-		if (hasErrorCode(err, "ENOENT")) return void 0;
-		throw err;
-	});
-	if (entries === void 0) return;
-	if (entries.length !== 1 || entries[0]?.name !== ".b2sdk-staging-marker.partial") return;
-	if (await realpath(managedDirectory).catch(() => void 0) !== realManagedDirectory) return;
-	if (downloadStagingRootCreationIsActive(realManagedDirectory)) return;
-	await downloadStagingTestHooks.beforeCleanupMarkerUnlink?.(markerPath);
-	if (!await unlink(markerPath).then(() => true).catch((err) => {
-		if (hasErrorCode(err, "ENOENT")) return false;
-		throw err;
-	})) return;
-	try {
-		await rmdir(realManagedDirectory);
-	} catch (err) {
-		if (hasErrorCode(err, "ENOENT")) return;
-		if (hasErrorCode(err, "ENOTEMPTY") || hasErrorCode(err, "EEXIST")) {
-			await restoreDownloadStagingRootMarker(realManagedDirectory, path);
-			return;
-		}
-		await restoreDownloadStagingRootMarker(realManagedDirectory, path).catch((restoreErr) => {
-			emitCleanupWarning(`failed to restore B2 SDK download staging marker: ${localFilesystemErrorReason(restoreErr)}`);
-		});
-		throw err;
-	}
-}
-/**
-* Returns true when a scan-root entry is an SDK-managed download staging root.
-* @param directory - Candidate directory to inspect.
-*
-* @returns True when the directory contains SDK staging markers.
-*
-* @internal
-*/
-async function isManagedDownloadStagingRoot(directory) {
-	const { lstat, readdir } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const path = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6760, 19));
-	try {
-		if ((await lstat(path.join(directory, ".b2sdk-staging-marker.partial"))).isFile()) return true;
-	} catch (err) {
-		if (!hasErrorCode(err, "ENOENT")) return false;
-	}
-	let entries;
-	try {
-		entries = await readdir(directory, { withFileTypes: true });
-	} catch {
-		return false;
-	}
-	for (const entry of entries) {
-		if (!entry.isDirectory() || !entry.name.endsWith(DOWNLOAD_STAGING_ENTRY_SUFFIX)) continue;
-		try {
-			if ((await lstat(path.join(directory, entry.name, ".b2sdk-staging-marker.partial"))).isFile()) return true;
-		} catch {}
-	}
-	return false;
-}
-var PRIVATE_DOWNLOAD_FILE_MODE = 384;
-var PRIVATE_DOWNLOAD_DIRECTORY_MODE = 448;
-async function writeStagingMarker(directory, path) {
-	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
-	const { lstat, open } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const markerPath = path.join(directory, DOWNLOAD_STAGING_MARKER_NAME);
-	let handle;
-	try {
-		handle = await open(markerPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollowFlag(constants), PRIVATE_DOWNLOAD_FILE_MODE);
-		/* v8 ignore next -- best-effort chmod */
-		await handle.chmod(PRIVATE_DOWNLOAD_FILE_MODE).catch(() => {});
-	} catch (err) {
-		if (hasErrorCode(err, "EEXIST") || 
-		/* v8 ignore next -- ELOOP depends on platform-specific O_NOFOLLOW behavior */
-		hasErrorCode(err, "ELOOP")) {
-			if ((await lstat(markerPath).catch(() => void 0))?.isFile() === true) return;
-			throw new Error("unsafe local destination path: staging marker is not a regular file");
-		}
-		throw err;
-	} finally {
-		/* v8 ignore next -- best-effort close */
-		await handle?.close().catch(() => {});
-	}
-}
-function retainDownloadStagingRootCreation(managedDirectory) {
-	activeManagedDirectoryCreations.set(managedDirectory, (activeManagedDirectoryCreations.get(managedDirectory) ?? 0) + 1);
-	return () => {
-		const count = activeManagedDirectoryCreations.get(managedDirectory);
-		/* v8 ignore next -- releases are paired with retains in a single closure */
-		if (count === void 0 || count <= 1) activeManagedDirectoryCreations.delete(managedDirectory);
-		else activeManagedDirectoryCreations.set(managedDirectory, count - 1);
-	};
-}
-function downloadStagingRootCreationIsActive(managedDirectory) {
-	return activeManagedDirectoryCreations.has(managedDirectory);
-}
-async function restoreDownloadStagingRootMarker(managedDirectory, path) {
-	const { lstat, realpath } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	if ((await lstat(managedDirectory).catch(() => void 0))?.isDirectory() !== true) return;
-	if (await realpath(managedDirectory).catch(() => void 0) !== managedDirectory) return;
-	await writeStagingMarker(managedDirectory, path);
-}
-/**
-* Verifies that a candidate path is on the same filesystem device as the root.
-* @param rootRealPath - Resolved local sync root path.
-* @param candidateRealPath - Resolved candidate path to compare.
-* @param statForDeviceCheck - Stat function used to read device IDs.
-* @param message - Error message used when devices differ.
-*
-* @internal
-*/
-async function assertDownloadPathSameDevice(rootRealPath, candidateRealPath, statForDeviceCheck, message) {
-	const [rootStats, candidateStats] = await Promise.all([statForDeviceCheck(rootRealPath), statForDeviceCheck(candidateRealPath)]);
-	if (rootStats.dev !== candidateStats.dev) throw new Error(message);
-}
-async function reapStaleDownloadStagingDirectoriesOnce(managedDirectory, path, nowMillis, activityEntryLimit) {
-	const previous = reapedManagedDirectories.get(managedDirectory);
-	if (previous !== void 0) {
-		await previous;
-		return;
-	}
-	const next = reapStaleDownloadStagingDirectories(managedDirectory, path, nowMillis, activityEntryLimit).finally(() => {
-		/* v8 ignore next -- this map entry cannot be replaced until the current cleanup settles */
-		if (reapedManagedDirectories.get(managedDirectory) === next) reapedManagedDirectories.delete(managedDirectory);
-	});
-	reapedManagedDirectories.set(managedDirectory, next);
-	await next;
-}
-async function reapStaleDownloadStagingDirectories(managedDirectory, path, nowMillis, activityEntryLimit) {
-	const { readdir, realpath, rm } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	let entries;
-	try {
-		entries = await readdir(managedDirectory, { withFileTypes: true });
-	} catch (err) {
-		/* v8 ignore next -- concurrent managed-root removal is a filesystem race without a stable hook */
-		if (hasErrorCode(err, "ENOENT")) return;
-		/* v8 ignore next -- platform-specific root permission failures cannot be simulated portably */
-		emitCleanupWarning(`failed to inspect B2 SDK download staging entries: ${localFilesystemErrorReason(err)}`);
-		return;
-	}
-	const cleanupErrors = [];
-	await forEachWithConcurrency(entries, MAX_STAGING_CLEANUP_CONCURRENCY, async (entry) => {
-		if (!entry.isDirectory() || !entry.name.endsWith(DOWNLOAD_STAGING_ENTRY_SUFFIX)) return;
-		const candidate = path.join(managedDirectory, entry.name);
-		const activity = await readManagedStagingEntryActivity(candidate, path, activityEntryLimit);
-		if (activity === void 0 || !stagingActivityIsStale(activity, nowMillis)) return;
-		const realCandidate = await realpath(candidate).catch(() => {
-			cleanupErrors.push({
-				entryName: entry.name,
-				operation: "inspect"
-			});
-		});
-		/* v8 ignore next -- requires a concurrent delete between activity read and realpath */
-		if (realCandidate === void 0) return;
-		try {
-			assertPathInsideRoot(managedDirectory, realCandidate, path);
-			const latestActivity = await readManagedStagingEntryActivity(candidate, path, activityEntryLimit);
-			if (latestActivity === void 0 || latestActivity.signature !== activity.signature || !stagingActivityIsStale(latestActivity, nowMillis))
- /* v8 ignore next -- requires concurrent writes between the first and second activity reads */
-			return;
-			await rm(realCandidate, {
-				recursive: true,
-				force: true
-			});
-		} catch {
-			cleanupErrors.push({
-				entryName: entry.name,
-				operation: "remove"
-			});
-		}
-	});
-	if (cleanupErrors.length > 0) {
-		const noun = cleanupErrors.length === 1 ? "entry" : "entries";
-		emitCleanupWarning(`failed to reap ${cleanupErrors.length} stale B2 SDK download staging ${noun}: ${cleanupErrors.slice(0, MAX_CLEANUP_WARNING_ENTRIES).map(formatCleanupWarning).join("; ")}`);
-	}
-}
-async function readManagedStagingEntryActivity(candidate, path, activityEntryLimit) {
-	const { lstat, readdir } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	try {
-		const [directoryStats, markerStats] = await Promise.all([lstat(candidate), lstat(path.join(candidate, DOWNLOAD_STAGING_MARKER_NAME))]);
-		if (!directoryStats.isDirectory() || !markerStats.isFile()) return void 0;
-		const entries = await readdir(candidate, { withFileTypes: true });
-		if (entries.length > activityEntryLimit) return void 0;
-		const statsParts = [`.:${stagingStatsSignature(directoryStats)}`, `${DOWNLOAD_STAGING_MARKER_NAME}:${stagingStatsSignature(markerStats)}`];
-		let newestActivityMs = Math.max(stagingStatsActivityMs(directoryStats), stagingStatsActivityMs(markerStats));
-		for (const entry of [...entries].sort(compareDirectoryEntriesByName)) {
-			const stats = await lstat(path.join(candidate, entry.name));
-			statsParts.push(`${entry.name}:${stagingStatsSignature(stats)}`);
-			newestActivityMs = Math.max(newestActivityMs, stagingStatsActivityMs(stats));
-		}
-		return {
-			newestActivityMs,
-			signature: statsParts.join("|")
-		};
-	} catch {
-		return;
-	}
-}
-function compareDirectoryEntriesByName(a, b) {
-	if (a.name < b.name) return -1;
-	if (a.name > b.name) return 1;
-	/* v8 ignore next -- duplicate directory names cannot occur in a single readdir result */
-	return 0;
-}
-function stagingStatsActivityMs(stats) {
-	return stats.mtimeMs;
-}
-function stagingStatsSignature(stats) {
-	return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
-}
-function stagingActivityIsStale(activity, nowMillis) {
-	return nowMillis - activity.newestActivityMs >= STALE_DOWNLOAD_STAGING_AGE_MS;
-}
-function formatCleanupWarning(error) {
-	return `${error.operation} ${safeWarningName(error.entryName)}`;
-}
-function safeWarningName(name) {
-	const chars = Array.from(name);
-	const bounded = chars.slice(0, 80).join("");
-	const suffix = chars.length > 80 ? "..." : "";
-	return JSON.stringify(`${bounded.replace(/[^A-Za-z0-9._-]/g, "?")}${suffix}`);
-}
-function canonicalLocalFilesystemSegment(segment) {
-	return segment.normalize("NFC").toLocaleLowerCase("en-US");
-}
-async function forEachWithConcurrency(items, concurrency, fn) {
-	let index = 0;
-	const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-		while (index < items.length) {
-			const item = items[index];
-			index += 1;
-			await fn(item);
-		}
-	});
-	await Promise.all(workers);
-}
-function emitCleanupWarning(message) {
-	globalThis.process?.emitWarning?.(message, { code: "B2SDK_DOWNLOAD_STAGING_CLEANUP_FAILED" });
-}
-//#endregion
-
-
-//# sourceMappingURL=download-staging.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/prefix.js
-
-//#region src/sync/prefix.ts
+// src/sync/prefix.ts
 /**
 * Treats the supplied string as a raw B2 key prefix without adding a folder boundary.
 *
@@ -45492,558 +46145,10 @@ function containsControlCharacter(segment) {
 function stripSingleLeadingSlash(path) {
 	return path.startsWith("/") ? path.slice(1) : path;
 }
-//#endregion
 
 
 //# sourceMappingURL=prefix.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-filesystem-root.js
-//#region src/sync/local-filesystem-root.ts
-var localFilesystemRoots = /* @__PURE__ */ new WeakSet();
-/**
-* Privately marks SDK local folders that are backed by the filesystem.
-* @param folder - Local folder instance to mark.
-*
-* @internal
-*/
-function registerLocalFilesystemRoot(folder) {
-	localFilesystemRoots.add(folder);
-}
-/**
-* Returns true for SDK local folders backed by the filesystem.
-* @param folder - Sync folder to inspect.
-*
-* @returns True when the folder was registered as an SDK filesystem root.
-*
-* @internal
-*/
-function isLocalFilesystemRoot(folder) {
-	return localFilesystemRoots.has(folder);
-}
-//#endregion
-
-
-//# sourceMappingURL=local-filesystem-root.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/b2-sha1-reader.js
-
-
-
-//#region src/sync/b2-sha1-reader.ts
-var MAX_CONSECUTIVE_EMPTY_READ_CHUNKS = 1024;
-/**
-* Reads one non-empty stream chunk with an idle timeout and optional abort signal.
-* Empty chunks are not progress; too many consecutive empty chunks fail with the
-* same stalled-read diagnostic used for pending reads.
-*
-* @param reader - Locked reader to read from.
-* @param timeoutMillis - Idle timeout in milliseconds for this read.
-* @param stalledMessage - Error message used when the read makes no progress.
-* @param signal - Optional abort signal to observe while reading.
-*
-* @returns The next stream read result.
-*
-* @internal
-*/
-async function readStreamChunkWithTimeout(reader, timeoutMillis, stalledMessage, signal) {
-	let emptyChunks = 0;
-	while (true) {
-		const result = await readRawStreamChunkWithTimeout(reader, timeoutMillis, stalledMessage, signal);
-		if (result.done || result.value.byteLength > 0) return result;
-		emptyChunks += 1;
-		if (emptyChunks > MAX_CONSECUTIVE_EMPTY_READ_CHUNKS) throw new Error(stalledMessage);
-	}
-}
-async function readRawStreamChunkWithTimeout(reader, timeoutMillis, stalledMessage, signal) {
-	throwIfSignalAborted(signal);
-	let timeout;
-	let removeAbortListener;
-	const readPromise = reader.read();
-	const timeoutPromise = timeoutMillis === Number.POSITIVE_INFINITY ? void 0 : new Promise((_, reject) => {
-		timeout = setTimeout(() => {
-			reject(new Error(stalledMessage));
-		}, timeoutMillis);
-	});
-	const abortPromise = signal === void 0 ? void 0 : new Promise((_, reject) => {
-		const onAbort = () => {
-			reject(abortReason(signal));
-		};
-		signal.addEventListener("abort", onAbort, { once: true });
-		removeAbortListener = () => signal.removeEventListener("abort", onAbort);
-		if (signal.aborted) onAbort();
-	});
-	try {
-		if (timeoutPromise === void 0 && abortPromise === void 0) return await readPromise;
-		const candidates = [readPromise];
-		if (timeoutPromise !== void 0) candidates.push(timeoutPromise);
-		if (abortPromise !== void 0) candidates.push(abortPromise);
-		return await Promise.race(candidates);
-	} finally {
-		if (timeout !== void 0) clearTimeout(timeout);
-		removeAbortListener?.();
-		readPromise.catch(() => {});
-	}
-}
-/**
-* Hashes a B2 response body as SHA-1 with idle timeout, abort, and size checks.
-*
-* @param body - Response body stream to hash.
-* @param signal - Optional abort signal to observe while reading.
-* @param options - Optional timeout and byte-count limits.
-*
-* @returns The computed SHA-1 and number of bytes read.
-*
-* @internal
-*/
-async function hashReadableStreamSha1(body, signal, options) {
-	const hash = new IncrementalSha1();
-	const reader = body.getReader();
-	const idleTimeoutMillis = options?.idleTimeoutMillis ?? normalizeSha1TimeoutMillis(void 0);
-	const maxBytes = options?.maxBytes ?? Number.POSITIVE_INFINITY;
-	const expectedBytes = options?.expectedBytes;
-	let bytesRead = 0;
-	try {
-		while (true) {
-			const { done, value } = await readStreamChunkWithTimeout(reader, idleTimeoutMillis, `sha1 B2 read stalled for ${idleTimeoutMillis} ms`, signal);
-			if (done) break;
-			bytesRead += value.byteLength;
-			if (bytesRead > maxBytes) throw new Error(`sha1 B2 read exceeded ${maxBytes} byte verification budget`);
-			await hash.update(value);
-		}
-		if (expectedBytes !== void 0 && bytesRead !== expectedBytes) throw new Error(`sha1 B2 read ended after ${bytesRead} bytes, expected ${expectedBytes}`);
-		return {
-			contentSha1: await hash.digest(),
-			bytesRead
-		};
-	} catch (err) {
-		reader.cancel(err).catch(() => {});
-		throw err;
-	} finally {
-		reader.releaseLock();
-	}
-}
-/**
-* Applies an absolute verification deadline while forwarding parent aborts.
-*
-* @param signal - Optional parent abort signal.
-* @param timeoutMillis - Absolute deadline in milliseconds.
-* @param run - Operation to run with the derived deadline signal.
-*
-* @returns The operation result.
-*
-* @internal
-*/
-async function withSha1VerificationDeadline(signal, timeoutMillis, run) {
-	const controller = new AbortController();
-	const abortFromParent = () => controller.abort(signal?.reason);
-	if (signal?.aborted) abortFromParent();
-	signal?.addEventListener("abort", abortFromParent, { once: true });
-	let timeout;
-	const timeoutPromise = new Promise((_, reject) => {
-		timeout = setTimeout(() => {
-			const error = /* @__PURE__ */ new Error(`sha1 B2 verification exceeded ${timeoutMillis} ms`);
-			controller.abort(error);
-			reject(error);
-		}, timeoutMillis);
-	});
-	const runPromise = run(controller.signal);
-	try {
-		return await Promise.race([runPromise, timeoutPromise]);
-	} finally {
-		if (timeout !== void 0) clearTimeout(timeout);
-		signal?.removeEventListener("abort", abortFromParent);
-		runPromise.catch(() => {});
-	}
-}
-/**
-* Bounds B2 SHA-1 verification downloads to the selected object's size and optional ceiling.
-*
-* @param contentLength - Selected B2 object byte length.
-* @param ceiling - Optional lower verification budget.
-*
-* @returns The byte budget to enforce.
-*
-* @internal
-*/
-function normalizeSha1VerificationMaxBytes(contentLength, ceiling) {
-	const contentBudget = Math.max(0, Math.floor(contentLength));
-	if (ceiling === void 0) return contentBudget;
-	if (!Number.isFinite(ceiling) || ceiling < 0) return contentBudget;
-	return Math.min(contentBudget, Math.floor(ceiling));
-}
-//#endregion
-
-
-//# sourceMappingURL=b2-sha1-reader.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/local-file-io.js
-
-
-
-
-
-//#region src/sync/local-file-io.ts
-/** @internal */
-var localFileIoTestHooks = {};
-/**
-* Verifies that a previously scanned local file still points at the same regular file.
-*
-* @param path - Scanned local path and file identity.
-*
-* @internal
-*/
-async function validateScannedLocalFile(path) {
-	await (await openValidatedScannedLocalFile(path)).close();
-}
-async function openValidatedScannedLocalFile(path) {
-	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
-	const { open } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const flags = constants.O_RDONLY | noFollowFlag(constants) | (constants.O_NONBLOCK ?? 0);
-	const handle = await open(path.absolutePath, flags).catch((err) => {
-		if (hasErrorCode(err, "ELOOP")) throw new Error("local file changed before upload: not a regular file");
-		throw new Error(`local file changed before upload: could not open scanned file: ${sanitizeErrorReason(err)}`);
-	});
-	try {
-		const stats = await handle.stat();
-		assertSameScannedRegularFile(stats, path, "upload", { platform: localFileIoTestHooks.platform });
-		return handle;
-	} catch (err) {
-		await handle.close().catch(() => {});
-		throw err;
-	}
-}
-/**
-* Streams a B2 download under a local sync root with path, timeout, and size checks.
-*
-* @param root - Local sync root.
-* @param relPath - Destination path relative to the root.
-* @param body - Download body stream.
-* @param options - Expected byte count, idle timeout, and optional abort signal.
-*
-* @internal
-*/
-async function writeLocalStreamInsideRoot(root, relPath, body, options) {
-	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
-	const { link, lstat, mkdir, open, realpath, rename, rm, stat } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const path = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6760, 19));
-	const { randomUUID } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 7598, 19));
-	assertValidExpectedBytes(options.expectedBytes);
-	const segments = safeRelativePathSegments(relPath);
-	if (isDownloadStagingDirectorySegment(segments[0])) throw new Error(`unsafe local destination path: ${DOWNLOAD_STAGING_DIRECTORY_NAME} is reserved for SDK download staging`);
-	const rootRealPath = await realpath(root);
-	let current = rootRealPath;
-	for (const segment of segments.slice(0, -1)) {
-		current = path.join(current, segment);
-		try {
-			await mkdir(current);
-		} catch (err) {
-			if (!hasErrorCode(err, "EEXIST")) throw err;
-		}
-		if (!(await lstat(current)).isDirectory()) throw new Error("unsafe local destination path: parent is not a directory");
-		await localFileIoTestHooks.afterParentDirectoryValidated?.(current);
-	}
-	const destPath = path.join(rootRealPath, ...segments);
-	assertPathInsideRoot(rootRealPath, destPath, path);
-	const parentRealPath = await realpath(path.dirname(destPath));
-	const finalPath = path.join(parentRealPath, path.basename(destPath));
-	assertPathInsideRoot(rootRealPath, finalPath, path);
-	try {
-		const targetStats = await lstat(finalPath);
-		if (targetStats.isSymbolicLink()) throw new Error("unsafe local destination path: target is a symbolic link");
-		if (targetStats.isFile() && targetStats.nlink > 1) throw new Error("unsafe local destination path: target has multiple hard links");
-	} catch (err) {
-		if (!hasErrorCode(err, "ENOENT")) throw err;
-	}
-	const statForDeviceCheck = localFileIoTestHooks.statForDeviceCheck ?? stat;
-	await assertDownloadPathSameDevice(rootRealPath, parentRealPath, statForDeviceCheck, "unsafe local destination path: cannot publish download across filesystems");
-	let parentHandle;
-	let anchoredParentPath;
-	/* v8 ignore start -- Linux-only fd-relative path support is covered by Linux CI */
-	if (globalThis.process?.platform === "linux" && constants.O_DIRECTORY !== void 0 && localFileIoTestHooks.disableProcFdAnchoring !== true) try {
-		parentHandle = await open(parentRealPath, constants.O_RDONLY | constants.O_DIRECTORY | noFollowFlag(constants));
-		anchoredParentPath = `/proc/self/fd/${parentHandle.fd}`;
-	} catch (err) {
-		if (hasErrorCode(err, "ELOOP") || hasErrorCode(err, "ENOTDIR")) throw new Error("unsafe local destination path: parent is not a directory");
-		throw err;
-	}
-	/* v8 ignore stop */
-	const finalName = path.basename(destPath);
-	const finalWritePath = path.join(anchoredParentPath ?? parentRealPath, finalName);
-	let publishMode;
-	try {
-		publishMode = await replacementFileMode(finalPath);
-	} catch (err) {
-		/* v8 ignore next -- best-effort close during setup failure */
-		await parentHandle?.close().catch(() => {});
-		throw err;
-	}
-	let stagingDirectory;
-	let managedStagingDirectory;
-	try {
-		const staging = await createDownloadStagingDirectory(rootRealPath, path, randomUUID, statForDeviceCheck, localFileIoTestHooks.beforeStagingMarkerWrite, localFileIoTestHooks.downloadStagingActivityEntryLimit, localFileIoTestHooks.afterManagedStagingMarkerWrite);
-		stagingDirectory = staging.stagingDirectory;
-		managedStagingDirectory = staging.managedDirectory;
-	} catch (err) {
-		/* v8 ignore next -- best-effort close during setup failure */
-		await parentHandle?.close().catch(() => {});
-		throw err;
-	}
-	options.onDownloadStagingRoot?.(managedStagingDirectory);
-	const tmpPath = path.join(stagingDirectory, `.b2sdk-${randomUUID()}.partial`);
-	let handle;
-	try {
-		handle = await open(tmpPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollowFlag(constants), local_file_io_PRIVATE_DOWNLOAD_FILE_MODE);
-		/* v8 ignore next -- best-effort chmod */
-		await handle.chmod(local_file_io_PRIVATE_DOWNLOAD_FILE_MODE).catch(() => {});
-		await localFileIoTestHooks.afterTempFileCreated?.(tmpPath, stagingDirectory);
-	} catch (err) {
-		await parentHandle?.close().catch(() => {});
-		await rm(stagingDirectory, {
-			recursive: true,
-			force: true
-		}).catch(() => {});
-		throw err;
-	}
-	/* v8 ignore stop */
-	try {
-		const tmpRealPath = await realpath(tmpPath);
-		assertPathInsideRoot(stagingDirectory, tmpRealPath, path);
-	} catch (err) {
-		/* v8 ignore next -- best-effort cleanup */
-		await handle?.close().catch(() => {});
-		/* v8 ignore next -- best-effort cleanup */
-		await rm(tmpPath, { force: true }).catch(() => {});
-		/* v8 ignore next -- best-effort cleanup */
-		await rm(stagingDirectory, {
-			recursive: true,
-			force: true
-		}).catch(() => {});
-		/* v8 ignore next -- best-effort cleanup */
-		await parentHandle?.close().catch(() => {});
-		throw err;
-	}
-	const writeHandle = handle;
-	const reader = body.getReader();
-	let completed = false;
-	try {
-		let bytesWritten = 0;
-		while (true) {
-			const { done, value } = await readStreamChunkWithTimeout(reader, options.idleTimeoutMillis, `download read stalled for ${options.idleTimeoutMillis} ms`, options.signal);
-			if (done) break;
-			if (bytesWritten + value.byteLength > options.expectedBytes) throw new Error(`download read exceeded ${options.expectedBytes} byte limit`);
-			await writeAll(writeHandle, value, bytesWritten);
-			bytesWritten += value.byteLength;
-		}
-		if (bytesWritten !== options.expectedBytes) throw new Error(`download read ended after ${bytesWritten} bytes, expected ${options.expectedBytes}`);
-		if (publishMode !== local_file_io_PRIVATE_DOWNLOAD_FILE_MODE)
- /* v8 ignore next -- best-effort mode preservation */
-		await writeHandle.chmod(publishMode).catch(() => {});
-		await writeHandle.close();
-		handle = void 0;
-		const [parentRealPathBeforeRename, parentStatsBeforeRename] = await Promise.all([realpath(path.dirname(destPath)), stat(path.dirname(destPath))]);
-		const finalPathBeforeRename = path.join(parentRealPathBeforeRename, path.basename(destPath));
-		assertPathInsideRoot(rootRealPath, finalPathBeforeRename, path);
-		await localFileIoTestHooks.beforeFinalRename?.(parentRealPathBeforeRename);
-		let publishPath = finalWritePath;
-		if (anchoredParentPath === void 0) {
-			const [parentRealPathAfterHook, parentStatsAfterHook] = await Promise.all([realpath(path.dirname(destPath)), stat(path.dirname(destPath))]);
-			if (parentRealPathAfterHook !== parentRealPathBeforeRename || !sameParentIdentity(parentStatsAfterHook, parentStatsBeforeRename)) throw new Error("unsafe local destination path: parent changed before final publish");
-			publishPath = path.join(parentRealPathAfterHook, path.basename(destPath));
-			assertPathInsideRoot(rootRealPath, publishPath, path);
-		}
-		await publishDownload(lstat, link, path, randomUUID, rename, rm, tmpPath, publishPath, options.expectedDestination);
-		completed = true;
-	} catch (err) {
-		/* v8 ignore next -- best-effort cleanup */
-		reader.cancel(err).catch(() => {});
-		throw err;
-	} finally {
-		reader.releaseLock();
-		if (!completed) {
-			/* v8 ignore next -- best-effort cleanup */
-			await handle?.close().catch(() => {});
-			/* v8 ignore next -- best-effort cleanup */
-			await rm(tmpPath, { force: true }).catch(() => {});
-		}
-		/* v8 ignore next -- best-effort cleanup */
-		await rm(stagingDirectory, {
-			recursive: true,
-			force: true
-		}).catch(() => {});
-		/* v8 ignore next -- best-effort cleanup */
-		await parentHandle?.close().catch(() => {});
-	}
-}
-function assertValidExpectedBytes(expectedBytes) {
-	if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0) throw new Error("download expectedBytes must be a non-negative safe integer");
-}
-async function assertExpectedDownloadDestination(lstat, finalPath, expectedDestination) {
-	if (expectedDestination === void 0) return;
-	try {
-		const stats = await lstat(finalPath);
-		if (expectedDestination === null) throw new Error("local destination changed before download: file was created");
-		assertSameScannedRegularFile(stats, {
-			...expectedDestination,
-			absolutePath: finalPath
-		}, "download", { platform: localFileIoTestHooks.platform });
-	} catch (err) {
-		if (hasErrorCode(err, "ENOENT")) {
-			if (expectedDestination === null) return;
-			throw new Error("local file changed before download: file missing");
-		}
-		throw err;
-	}
-}
-async function publishDownload(lstat, link, path, randomUUID, rename, rm, tmpPath, publishPath, expectedDestination) {
-	await assertExpectedDownloadDestination(lstat, publishPath, expectedDestination);
-	await localFileIoTestHooks.beforeDownloadPublish?.(publishPath);
-	if (expectedDestination === void 0) {
-		await rename(tmpPath, publishPath);
-		return;
-	}
-	if (expectedDestination === null) {
-		await linkDownloadNoOverwrite(link, tmpPath, publishPath, "local destination changed before download: file was created");
-		/* v8 ignore next -- staging cleanup is best-effort after a guarded publish succeeds. */
-		await rm(tmpPath, { force: true }).catch(() => {});
-		return;
-	}
-	const backupPath = path.join(path.dirname(publishPath), makeReservedSyncTempFileName(path.basename(publishPath), randomUUID()));
-	let backupExists = false;
-	let removeBackup = false;
-	try {
-		try {
-			await rename(publishPath, backupPath);
-			backupExists = true;
-			await localFileIoTestHooks.afterDownloadBackupRename?.(backupPath);
-		} catch (err) {
-			if (hasErrorCode(err, "ENOENT")) throw new Error("local file changed before download: file missing");
-			throw err;
-		}
-		const backupStats = await lstat(backupPath);
-		assertSameScannedRegularFile(backupStats, {
-			...expectedDestination,
-			absolutePath: backupPath
-		}, "download", {
-			compareChangeTime: false,
-			platform: localFileIoTestHooks.platform
-		});
-		await linkDownloadNoOverwrite(link, tmpPath, publishPath, "local destination changed before download: file was created");
-		removeBackup = true;
-		/* v8 ignore next -- staging cleanup is best-effort after a guarded publish succeeds. */
-		await rm(tmpPath, { force: true }).catch(() => {});
-	} catch (err) {
-		if (backupExists && !removeBackup) await restoreBackupWithoutOverwrite(link, rm, backupPath, publishPath).catch(() => {});
-		throw err;
-	} finally {
-		if (removeBackup)
- /* v8 ignore next -- old destination cleanup is best-effort after publish succeeds. */
-		await rm(backupPath, { force: true }).catch(() => {});
-	}
-}
-async function linkDownloadNoOverwrite(link, sourcePath, destPath, message) {
-	try {
-		await link(sourcePath, destPath);
-	} catch (err) {
-		if (hasErrorCode(err, "EEXIST")) throw new Error(message);
-		throw err;
-	}
-}
-async function restoreBackupWithoutOverwrite(link, rm, backupPath, publishPath) {
-	try {
-		await link(backupPath, publishPath);
-		await rm(backupPath, { force: true });
-	} catch (err) {
-		if (hasErrorCode(err, "EEXIST")) return;
-		throw err;
-	}
-}
-var local_file_io_PRIVATE_DOWNLOAD_FILE_MODE = 384;
-async function replacementFileMode(filePath) {
-	const { lstat } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	try {
-		const stats = await lstat(filePath);
-		return stats.isFile() ? stats.mode & 511 : local_file_io_PRIVATE_DOWNLOAD_FILE_MODE;
-	} catch (err) {
-		if (hasErrorCode(err, "ENOENT")) return local_file_io_PRIVATE_DOWNLOAD_FILE_MODE;
-		throw err;
-	}
-}
-/**
-* Deletes a scanned local file under a sync root without re-resolving attacker-controlled parents.
-*
-* @param root - Local sync root.
-* @param scannedPath - Previously scanned local file metadata.
-*
-* @internal
-*/
-async function deleteLocalFileInsideRoot(root, scannedPath) {
-	if (root === "") throw new Error("Local sync root required for filesystem mutation");
-	const { constants } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 3024, 19));
-	const { lstat, open, realpath, stat, unlink } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 1455, 19));
-	const path = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6760, 19));
-	const segments = safeRelativePathSegments(scannedPath.relativePath);
-	const safeRoot = path.resolve(root);
-	const rootStats = await lstat(safeRoot);
-	if (rootStats.isSymbolicLink()) throw new Error(`Refusing to access sync root through symlink: ${scannedPath.relativePath}`);
-	if (!rootStats.isDirectory()) throw new Error(`Local sync root is not a directory: ${scannedPath.relativePath}`);
-	const rootRealPath = await realpath(safeRoot);
-	const expectedPath = path.join(rootRealPath, ...segments);
-	assertPathInsideRoot(rootRealPath, expectedPath, path);
-	if (path.resolve(scannedPath.absolutePath) !== expectedPath) throw new Error(`Refusing to delete outside sync root: ${scannedPath.relativePath}`);
-	const [parentRealPath, parentStats] = await Promise.all([realpath(path.dirname(expectedPath)), stat(path.dirname(expectedPath))]);
-	const finalPath = path.join(parentRealPath, path.basename(expectedPath));
-	assertPathInsideRoot(rootRealPath, finalPath, path);
-	const platform = globalThis.process?.platform;
-	let parentHandle;
-	let anchoredParentPath;
-	/* v8 ignore start -- Linux-only fd-relative path support is covered by Linux CI */
-	if (platform === "linux" && constants.O_DIRECTORY !== void 0 && localFileIoTestHooks.disableProcFdAnchoring !== true) try {
-		await localFileIoTestHooks.beforeLocalDeleteOpenParent?.(parentRealPath);
-		parentHandle = await open(parentRealPath, constants.O_RDONLY | constants.O_DIRECTORY | noFollowFlag(constants));
-		anchoredParentPath = `/proc/self/fd/${parentHandle.fd}`;
-	} catch (err) {
-		if (hasErrorCode(err, "ELOOP") || hasErrorCode(err, "ENOTDIR")) throw new Error("unsafe local delete path: parent is not a directory");
-		throw err;
-	}
-	/* v8 ignore stop */
-	try {
-		const unlinkPath = anchoredParentPath === void 0 ? finalPath : path.join(anchoredParentPath, path.basename(expectedPath));
-		const stats = await lstat(unlinkPath);
-		assertSameScannedRegularFile(stats, {
-			...scannedPath,
-			absolutePath: unlinkPath
-		}, "delete", { platform: localFileIoTestHooks.platform });
-		await localFileIoTestHooks.beforeLocalDeleteUnlink?.(parentRealPath);
-		if (anchoredParentPath === void 0 && localFileIoTestHooks.disableProcFdAnchoring === true && parentRealPath !== rootRealPath) throw new Error("unsafe local delete path: stable parent handle unavailable for unlink");
-		if (anchoredParentPath === void 0) {
-			const [parentRealPathBeforeUnlink, parentStatsBeforeUnlink] = await Promise.all([realpath(path.dirname(expectedPath)), stat(path.dirname(expectedPath))]);
-			if (parentRealPathBeforeUnlink !== parentRealPath || !sameParentIdentity(parentStatsBeforeUnlink, parentStats)) throw new Error("unsafe local delete path: parent changed before unlink");
-		}
-		const finalStats = await lstat(unlinkPath);
-		assertSameScannedRegularFile(finalStats, {
-			...scannedPath,
-			absolutePath: unlinkPath
-		}, "delete", { platform: localFileIoTestHooks.platform });
-		await unlink(unlinkPath);
-	} finally {
-		/* v8 ignore next -- best-effort cleanup */
-		await parentHandle?.close().catch(() => {});
-	}
-}
-function sameParentIdentity(current, expected) {
-	return current.dev === expected.dev && current.ino === expected.ino;
-}
-async function writeAll(handle, data, position) {
-	let offset = 0;
-	while (offset < data.byteLength) {
-		const { bytesWritten } = await handle.write(data, offset, data.byteLength - offset, position + offset);
-		/* v8 ignore next -- defensive: FileHandle.write should progress for non-empty chunks. */
-		if (bytesWritten <= 0) throw new Error("download write made no progress");
-		offset += bytesWritten;
-	}
-}
-//#endregion
-
-
-//# sourceMappingURL=local-file-io.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/synchronizer.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/synchronizer.js
 
 
 
@@ -46060,7 +46165,7 @@ async function writeAll(handle, data, position) {
 
 
 
-//#region src/sync/synchronizer.ts
+// src/sync/synchronizer.ts
 var MAX_BUFFERED_SCAN_EVENTS = 100;
 var MAX_AGGREGATE_FAILED_PATHS = 100;
 var DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MILLIS = 6e4;
@@ -46875,11 +46980,10 @@ async function assertPathHasNoSymlinkComponents(safeRoot, pathFromRoot, relative
 function isNotFoundError(error) {
 	return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
-//#endregion
 
 
 //# sourceMappingURL=synchronizer.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scanners/local.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scanners/local.js
 
 
 
@@ -46890,7 +46994,7 @@ function isNotFoundError(error) {
 
 
 
-//#region src/sync/scanners/local.ts
+// src/sync/scanners/local.ts
 /**
 * Scans a local directory tree and yields {@link LocalSyncPath} entries sorted by relative path.
 * A root directory read failure aborts the scan with an error diagnostic. Per-entry file or
@@ -47210,11 +47314,10 @@ function localNodeIdentity(stats) {
 function throwIfScanAborted(options) {
 	if (options.signal?.aborted === true) throw options.signal.reason ?? new DOMException("Aborted", "AbortError");
 }
-//#endregion
 
 
 //# sourceMappingURL=local.js.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.5.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scanners/b2.js
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@backblaze-labs+b2-sdk@0.6.0/node_modules/@backblaze-labs/b2-sdk/dist/sync/scanners/b2.js
 
 
 
@@ -47226,7 +47329,7 @@ function throwIfScanAborted(options) {
 
 
 
-//#region src/sync/scanners/b2.ts
+// src/sync/scanners/b2.ts
 var MAX_EMPTY_B2_SCAN_PAGES = 100;
 /**
 * Scans a B2 bucket (optionally filtered by a raw B2 key prefix) and yields
@@ -47454,7 +47557,6 @@ function removeAcceptedCandidate(candidates, target) {
 function scanIsAborted(filters) {
 	return filters?.signal?.aborted === true;
 }
-//#endregion
 
 
 //# sourceMappingURL=b2.js.map

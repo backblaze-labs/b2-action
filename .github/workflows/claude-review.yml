@@ -81,7 +81,7 @@ jobs:
             fi
           done
           echo "review context: $(jq '.threads | length' .review-context/review-threads.json) threads, $(jq length .review-context/reviews.json) reviews, base policy files: $(find .review-context/base -type f | wc -l)"
-      - uses: anthropics/claude-code-action@a26b07d8c778b0c43f64618e5fd29fd0f8af72e8 # v1.0.250
+      - uses: anthropics/claude-code-action@4a461cbbb72e467c61b1e47547fc0d7dacece34a # v1.0.288
         if: steps.key.outputs.present == 'true'
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -167,7 +167,7 @@ jobs:
             fi
           done
           echo "review context: $(jq '.threads | length' .review-context/review-threads.json) threads, $(jq length .review-context/reviews.json) reviews, base policy files: $(find .review-context/base -type f | wc -l)"
-      - uses: anthropics/claude-code-action@a26b07d8c778b0c43f64618e5fd29fd0f8af72e8 # v1.0.250
+      - uses: anthropics/claude-code-action@4a461cbbb72e467c61b1e47547fc0d7dacece34a # v1.0.288
         if: steps.key.outputs.present == 'true'
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
