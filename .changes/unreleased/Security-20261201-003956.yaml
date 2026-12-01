@@ -1,0 +1,3 @@
+kind: Security
+body: Update @backblaze-labs/b2-sdk to 0.6.0, which keeps B2 authorization tokens out of the SDK's diagnostic, inspection, and JSON output for authorization, upload-URL, and download-authorization responses, and writes cached credential files with owner-only permissions through the open file handle.
+time: 2026-12-01T00:39:56.610643-05:00
