@@ -32,6 +32,7 @@ endgroup
 eperm
 esbuild
 evals
+execa
 fileid
 fileids
 filename

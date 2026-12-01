@@ -56,6 +56,10 @@ overrides:
   # typed-rest-client pulls qs; keep the dev toolchain above the <=6.16.0
   # ranges (GHSA-q8mj-m7cp-5q26, GHSA-6pq8-jhm2-2vcw).
   qs: 6.16.1
+  # Stryker pulls execa, which pulls cross-spawn; keep it above the Windows
+  # command-injection ranges fixed in 7.1.0 and 7.1.1, on 7.1.2 for the batch-file
+  # regression fix. Drop when execa resolves cross-spawn >=7.1.2 directly.
+  cross-spawn: '>=7.1.2 <8.0.0'
   # cspell pulls smol-toml; keep the TOML parser above the <=1.8.0 DoS ranges.
   smol-toml: '>=1.9.0 <2.0.0'
   # markdownlint pulls micromark-extension-math, which declares katex ^0.16 but
