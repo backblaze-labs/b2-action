@@ -46,7 +46,7 @@
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^26.6.6",
     "@vercel/ncc": "^0.45.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "changie": "1.26.0",
     "cspell": "^10.5.2",
     "fast-check": "^4.11.0",
@@ -54,7 +54,7 @@
     "markdownlint-cli2": "^0.24.2",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.0"
   },
   "keywords": [
