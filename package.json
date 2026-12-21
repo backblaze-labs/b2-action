@@ -45,7 +45,7 @@
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "^26.6.6",
-    "@vercel/ncc": "^0.45.0",
+    "@vercel/ncc": "^0.45.1",
     "@vitest/coverage-v8": "^5.1.1",
     "changie": "1.26.0",
     "cspell": "^10.5.2",
